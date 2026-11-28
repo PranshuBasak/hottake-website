@@ -168,6 +168,7 @@ export function GameCard({ game: g }: { game: Game }) {
       <Link
         ref={card}
         href={`/games/${g.id}`}
+        prefetch={false}
         onPointerMove={onMove}
         onPointerLeave={onLeave}
         className="group block overflow-hidden rounded-3xl border border-border bg-bg-1 transition-[border-color,box-shadow] duration-500 [transform-style:preserve-3d] hover:border-white/20 hover:shadow-[0_30px_60px_-30px_#ff6b4f80]"

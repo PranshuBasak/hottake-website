@@ -12,6 +12,7 @@ import { SoundEffects } from "@/components/site/sound-effects";
 import { ServiceWorkerRegister } from "@/components/site/sw-register";
 import { Tracker } from "@/components/site/tracker";
 import { JsonLd, organizationLd, softwareLd, websiteLd } from "@/lib/seo";
+import { share } from "@/lib/share";
 import { site } from "@/lib/site";
 import "./globals.css";
 
@@ -33,22 +34,11 @@ export const metadata: Metadata = {
   publisher: site.creator.name,
   category: "games",
   alternates: { canonical: "/" },
-  openGraph: {
-    type: "website",
-    siteName: site.name,
-    url: "/",
+  ...share({
+    path: "/",
     title: "HotTake: party games where every phone is a controller",
     description: site.shareDescription,
-    locale: "en_US",
-  },
-  twitter: {
-    card: "summary_large_image",
-    site: site.creator.xHandle,
-    creator: site.creator.xHandle,
-    images: ["/opengraph-image"],
-    title: "HotTake: party games where every phone is a controller",
-    description: site.shareDescription,
-  },
+  }),
   robots: { index: true, follow: true, googleBot: { index: true, follow: true, "max-image-preview": "large" } },
   formatDetection: { telephone: false },
   appleWebApp: { capable: true, title: site.name, statusBarStyle: "black-translucent" },

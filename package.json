@@ -11,8 +11,9 @@
     "test": "vitest run",
     "upload:release": "node --env-file=.env.local scripts/upload-release.mjs",
     "vendor:ascii": "node scripts/vendor-ascii.mjs",
-    "predev": "node scripts/docs-index.mjs",
-    "prebuild": "node scripts/docs-index.mjs",
+    "generate:social": "tsx --env-file-if-exists=.env.local scripts/generate-social.tsx",
+    "predev": "node scripts/docs-index.mjs && npm run generate:social",
+    "prebuild": "node scripts/docs-index.mjs && npm run generate:social",
     "admin:hash": "node scripts/admin-hash.mjs"
   },
   "dependencies": {
@@ -67,7 +68,9 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "jsdom": "^29.1.1",
+    "sharp": "^0.35.5",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5",
     "vitest": "^5.1.0"
   }

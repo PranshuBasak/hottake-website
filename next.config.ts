@@ -7,6 +7,13 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  images: { unoptimized: true },
+  async redirects() {
+    return [
+      { source: "/opengraph-image", destination: "/social/hottake.jpg", permanent: true },
+      { source: "/games/:id/opengraph-image", destination: "/social/games/:id.jpg", permanent: true },
+    ];
+  },
   async headers() {
     return [
       {
@@ -27,6 +34,17 @@ const nextConfig: NextConfig = {
           { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
         ],
       },
+      ...[
+        "/social/:path*.jpg",
+        "/games/:file.:ext(svg|png|webp)",
+        "/games/thumbs/:file.webp",
+        "/icons/:file.png",
+        "/icon.svg",
+        "/vendor/ascii-magic/:path*",
+      ].map((source) => ({
+        source,
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, s-maxage=2592000" }],
+      })),
     ];
   },
   turbopack: {

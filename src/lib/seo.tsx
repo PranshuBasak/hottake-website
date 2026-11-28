@@ -1,5 +1,6 @@
 import type { Game } from "./games";
 import { absoluteUrl, gameCount, site } from "./site";
+import { SITE_SOCIAL_IMAGE } from "./social-image";
 
 type Ld = Record<string, unknown>;
 
@@ -72,8 +73,8 @@ export const softwareLd = (): Ld => ({
   softwareVersion: site.version,
   description: site.description,
   url: site.url,
-  image: absoluteUrl("/opengraph-image"),
-  screenshot: absoluteUrl("/opengraph-image"),
+  image: absoluteUrl(SITE_SOCIAL_IMAGE.url),
+  screenshot: absoluteUrl(SITE_SOCIAL_IMAGE.url),
   downloadUrl: absoluteUrl("/api/download"),
   installUrl: absoluteUrl("/download"),
   fileSize: `${site.installerSizeMb}MB`,

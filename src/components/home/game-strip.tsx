@@ -111,6 +111,7 @@ export function GameStrip({ games }: { games: StripGame[] }) {
                 <li key={g.id} className="mr-5 shrink-0">
                   <Link
                     href={`/games/${g.id}`}
+                    prefetch={false}
                     className="block w-[240px] overflow-hidden rounded-2xl border border-border bg-bg-1 transition-colors hover:border-white/25 sm:w-[300px]"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element -- fixed-size local WebP; next/image adds nothing here */}

@@ -1,8 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { gameCount, site } from "./site";
-
-export const OG_SIZE = { width: 1200, height: 630 };
+import { gameCount, site } from "../src/lib/site";
 
 const C = {
   bg: "#120d0b",

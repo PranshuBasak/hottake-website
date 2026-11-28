@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { share } from "@/lib/share";
 import Link from "next/link";
 import { Suspense } from "react";
-import { AlertTriangle, Check, Cpu, Download, HardDrive, Monitor, Wifi } from "lucide-react";
+import { Check, Cpu, Download, HardDrive, Monitor, Wifi } from "lucide-react";
 import { CopyButton } from "@/components/interior/copy-button";
 import { AsciiArt } from "@/components/site/ascii-art";
 import { Reveal, SplitHeading } from "@/components/site/reveal";
@@ -11,6 +11,7 @@ import { formatBytes } from "@/lib/download";
 import { fallbackRelease, getLatestRelease } from "@/lib/releases";
 import { JsonLd, breadcrumbLd, softwareLd } from "@/lib/seo";
 import { gameCount } from "@/lib/site";
+import { UnavailableNotice } from "./unavailable-notice";
 
 export const metadata: Metadata = {
   title: "Download HotTake for Windows (free)",
@@ -19,7 +20,7 @@ export const metadata: Metadata = {
   ...share({ path: "/download", title: "Download HotTake for Windows", description: `Free for Windows 10 and 11. One installer, ${gameCount} party games, phones as controllers.` }),
 };
 
-export default async function DownloadPage({ searchParams }: PageProps<"/download">) {
+export default async function DownloadPage() {
   const release = await getLatestRelease();
   const version = release?.version ?? fallbackRelease.version;
   const fileName = release?.file_name ?? fallbackRelease.file_name;
@@ -40,7 +41,7 @@ export default async function DownloadPage({ searchParams }: PageProps<"/downloa
               One installer, {gameCount} games inside. Phones need nothing: they join through the browser.
             </p>
             <Suspense fallback={null}>
-              <UnavailableNotice searchParams={searchParams} />
+              <UnavailableNotice />
             </Suspense>
             <div className="mt-8 flex flex-wrap items-center gap-4">
               <a
@@ -130,16 +131,5 @@ export default async function DownloadPage({ searchParams }: PageProps<"/downloa
         </Reveal>
       </section>
     </>
-  );
-}
-
-async function UnavailableNotice({ searchParams }: { searchParams: PageProps<"/download">["searchParams"] }) {
-  const { error } = await searchParams;
-  if (error !== "unavailable") return null;
-  return (
-    <p role="alert" className="mt-6 flex items-start gap-2 rounded-2xl border border-warn/40 bg-warn/10 p-4 text-sm">
-      <AlertTriangle className="mt-0.5 size-4 shrink-0 text-warn" aria-hidden />
-      The download server didn&apos;t answer just now. Please try again in a minute.
-    </p>
   );
 }

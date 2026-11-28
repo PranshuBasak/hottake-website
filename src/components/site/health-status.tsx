@@ -33,7 +33,7 @@ const TONE = {
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "never");
 
-/** Calls /api/health from the browser and shows the result; "Run again" repeats it. */
+/** Shows the latest public health snapshot. */
 export function HealthStatus() {
   const [data, setData] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,7 +43,7 @@ export function HealthStatus() {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch("/api/health", { cache: "no-store" });
+      const res = await fetch("/api/health");
       setData((await res.json()) as Health);
     } catch {
       setError("The status check itself could not be reached.");
@@ -87,7 +87,7 @@ export function HealthStatus() {
           disabled={loading}
           className="inline-flex h-10 items-center gap-2 rounded-full border border-border px-4 text-sm font-semibold hover:border-white/30 disabled:opacity-60"
         >
-          <RefreshCw className={cn("size-4", loading && "animate-spin")} aria-hidden /> Run again
+          <RefreshCw className={cn("size-4", loading && "animate-spin")} aria-hidden /> Refresh status
         </button>
       </div>
 

@@ -10,7 +10,7 @@ const CRITICAL = ["database"] as const;
 /**
  * GET /api/health: open (no auth), safe to open in a browser.
  * Checks the database, storage, the published release, votes and comments, the catalogue and configuration,
- * then records the check (count + time) and returns the result.
+ * then records the check (count + time) and returns the result. The CDN shares successful snapshots for a minute.
  */
 export async function GET() {
   await connection(); // always run at request time, never prerendered
@@ -92,7 +92,11 @@ export async function GET() {
     },
     {
       status: finalStatus === "down" ? 503 : 200,
-      headers: { "Cache-Control": "no-store, max-age=0", "Access-Control-Allow-Origin": "*" },
+      headers: {
+        "Cache-Control": finalStatus === "ok" ? "public, max-age=0, must-revalidate" : "no-store",
+        ...(finalStatus === "ok" ? { "Vercel-CDN-Cache-Control": "s-maxage=60" } : {}),
+        "Access-Control-Allow-Origin": "*",
+      },
     },
   );
 }
