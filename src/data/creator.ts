@@ -19,5 +19,6 @@ export const creator = {
     { date: "Nov 2026", title: "Wave 4 · 32 games", body: "Ten more games, a full games redo, and the first public release." },
     { date: "Nov 2026", title: "Wave 5 · platform party pack", body: "Nine platformer party games, from co-op switch puzzles to Parry Party duels." },
     { date: "Nov 2026", title: "Wave 6 · instant pack", body: "Ten pick-up-and-play arena games with sound effects, and in-app updates from version 0.2.0." },
+    { date: "Nov 2026", title: "Wave 7 · 70 games", body: "Nineteen new games including Splash Volley, Kitchen Catch and Scrap Rally, plus a 3D overhaul of Putt Panic in version 0.3.0." },
   ],
 };

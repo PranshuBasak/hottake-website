@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <!-- Air Capture cover: upstream's space arena look; a dark grid floor under stars, the cyan forcefield, an orange
+       Solaris ship carrying the blue Nebulon flag away from a chasing Nebulon ship, laser bolts between them. -->
+  <defs>
+    <radialGradient id="sky" cx="0.5" cy="0.25" r="0.9">
+      <stop offset="0" stop-color="#101a2e"/>
+      <stop offset="1" stop-color="#000"/>
+    </radialGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#151515"/>
+      <stop offset="1" stop-color="#2a2a2a"/>
+    </linearGradient>
+    <linearGradient id="field" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#00e5ff" stop-opacity="0"/>
+      <stop offset="0.6" stop-color="#00e5ff" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#00e5ff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#f97316" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#f97316" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#sky)"/>
+  <g fill="#fff">
+    <circle cx="40" cy="30" r="1.2"/><circle cx="120" cy="70" r="1"/><circle cx="210" cy="24" r="1.4"/>
+    <circle cx="300" cy="60" r="1"/><circle cx="380" cy="18" r="1.2"/><circle cx="470" cy="50" r="1.5"/>
+    <circle cx="560" cy="28" r="1"/><circle cx="610" cy="80" r="1.2"/><circle cx="90" cy="120" r="1"/>
+    <circle cx="520" cy="110" r="1"/><circle cx="260" cy="110" r="0.9"/><circle cx="350" cy="95" r="1.1"/>
+  </g>
+  <!-- forcefield wall on the horizon -->
+  <path d="M0 150 Q320 70 640 150 L640 200 L0 200 Z" fill="url(#field)"/>
+  <!-- grid floor -->
+  <path d="M0 190 L640 190 L640 360 L0 360 Z" fill="url(#floor)"/>
+  <g stroke="#555" stroke-width="1" opacity="0.7">
+    <path d="M0 210 H640 M0 236 H640 M0 270 H640 M0 315 H640"/>
+    <path d="M320 190 L320 360 M250 190 L150 360 M390 190 L490 360 M180 190 L-20 360 M460 190 L660 360 M110 190 L-190 360 M530 190 L830 360"/>
+  </g>
+  <!-- the Solaris base glow -->
+  <ellipse cx="110" cy="300" rx="80" ry="18" fill="#f97316" opacity="0.5"/>
+  <rect x="30" y="220" width="160" height="80" fill="url(#beam)"/>
+  <!-- grey blocks -->
+  <path d="M470 205 L520 195 L548 212 L548 262 L498 272 L470 255 Z" fill="#555"/>
+  <path d="M470 205 L520 195 L548 212 L498 222 Z" fill="#777"/>
+  <path d="M220 198 L250 192 L266 202 L266 232 L236 238 L220 228 Z" fill="#4a4a4a"/>
+  <!-- laser bolts -->
+  <g stroke="#00ffff" stroke-width="4" stroke-linecap="round">
+    <path d="M430 170 L395 178"/><path d="M455 182 L420 190"/><path d="M370 164 L340 170"/>
+  </g>
+  <!-- the chasing Nebulon ship -->
+  <g transform="translate(500 175) scale(0.9)">
+    <path d="M0 0 L-42 -6 L-30 0 L-42 6 Z" fill="#8899aa"/>
+    <path d="M-12 -2 L8 -26 L22 -26 L4 -2 Z" fill="#38bdf8"/>
+    <path d="M-12 2 L8 26 L22 26 L4 2 Z" fill="#38bdf8"/>
+    <rect x="-6" y="-7" width="36" height="14" rx="3" fill="#8899aa"/>
+    <rect x="2" y="-4" width="12" height="8" rx="2" fill="#111"/>
+    <circle cx="34" cy="-4" r="4" fill="#00fff0"/><circle cx="34" cy="4" r="4" fill="#00fff0"/>
+  </g>
+  <!-- the Solaris carrier with the Nebulon flag, heading home -->
+  <g transform="translate(300 215) scale(1.5)">
+    <path d="M18 2 L32 2" stroke="#00fff0" stroke-width="6" stroke-linecap="round" opacity="0.6"/>
+    <path d="M-40 0 L-16 -7 L-16 7 Z" fill="#8899aa"/>
+    <path d="M-10 -3 L6 -30 L20 -30 L4 -3 Z" fill="#f97316"/>
+    <path d="M-10 3 L6 30 L20 30 L4 3 Z" fill="#f97316"/>
+    <rect x="-18" y="-8" width="38" height="16" rx="3" fill="#8899aa"/>
+    <rect x="-10" y="-5" width="12" height="10" rx="2" fill="#111"/>
+    <!-- flag on a pole above -->
+    <path d="M0 -12 L0 -46" stroke="#ddd" stroke-width="2"/>
+    <path d="M0 -46 Q14 -42 26 -46 Q20 -38 26 -30 Q14 -34 0 -30 Z" fill="#38bdf8"/>
+  </g>
+</svg>

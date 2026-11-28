@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a1a12"/><stop offset="1" stop-color="#4a2c1a"/></linearGradient>
+    <pattern id="tiles" width="120" height="120" patternUnits="userSpaceOnUse"><rect width="120" height="120" fill="#e9d6b0"/><rect width="60" height="60" fill="#d9c08f"/><rect x="60" y="60" width="60" height="60" fill="#d9c08f"/></pattern>
+    <radialGradient id="light" cx="0.5" cy="0" r="0.8"><stop offset="0" stop-color="#fff3b0" stop-opacity="0.55"/><stop offset="1" stop-color="#fff3b0" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#wall)"/>
+  <rect x="80" y="150" width="1440" height="680" rx="40" fill="url(#tiles)"/>
+  <rect x="80" y="150" width="1440" height="680" rx="40" fill="url(#light)"/>
+  <rect x="690" y="150" width="220" height="680" fill="#6b4a2f"/>
+  <rect x="700" y="160" width="200" height="660" fill="#8a6540"/>
+  <g fill="#fff8e8" stroke="#3b2414" stroke-width="5"><rect x="725" y="200" width="150" height="150" rx="12"/><rect x="725" y="380" width="150" height="150" rx="12"/><rect x="725" y="560" width="150" height="150" rx="12"/></g>
+  <g fill="#e5483a"><circle cx="800" cy="260" r="22"/><circle cx="780" cy="450" r="20"/><circle cx="820" cy="460" r="20"/></g>
+  <rect x="740" y="640" width="120" height="20" rx="10" fill="#4cc15a"/>
+  <!-- left chef -->
+  <ellipse cx="400" cy="640" rx="80" ry="22" fill="#000" opacity="0.2"/>
+  <circle cx="400" cy="560" r="82" fill="#ff8a3d" stroke="#3b2414" stroke-width="7"/>
+  <circle cx="400" cy="470" r="52" fill="#ffd9b0" stroke="#3b2414" stroke-width="7"/>
+  <rect x="352" y="380" width="96" height="60" rx="26" fill="#fff" stroke="#3b2414" stroke-width="7"/>
+  <circle cx="384" cy="470" r="7" fill="#3b2414"/><circle cx="418" cy="470" r="7" fill="#3b2414"/>
+  <!-- right chef -->
+  <ellipse cx="1200" cy="640" rx="80" ry="22" fill="#000" opacity="0.2"/>
+  <circle cx="1200" cy="560" r="82" fill="#2fb7b0" stroke="#3b2414" stroke-width="7"/>
+  <circle cx="1200" cy="470" r="52" fill="#c98f5f" stroke="#3b2414" stroke-width="7"/>
+  <path d="M1148 450 q52 -52 104 0 v14 h-104z" fill="#e5483a" stroke="#3b2414" stroke-width="7"/>
+  <circle cx="1184" cy="480" r="7" fill="#3b2414"/><circle cx="1218" cy="480" r="7" fill="#3b2414"/>
+  <!-- a lettuce flying over the counter -->
+  <path d="M470 400 Q800 60 1130 400" fill="none" stroke="#fff" stroke-width="6" stroke-dasharray="4 20" stroke-linecap="round" opacity="0.8"/>
+  <circle cx="800" cy="170" r="44" fill="#4cc15a" stroke="#1f6b2a" stroke-width="7"/>
+  <path d="M770 170 q30 -40 60 0 q-30 40 -60 0z" fill="#8be08f"/>
+</svg>

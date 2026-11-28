@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <!-- Scrap Rally cover: upstream's low-poly desert circuit look; toy karts, a rocket burst, the camera frame. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6d39a"/>
+      <stop offset="1" stop-color="#f2a46c"/>
+    </linearGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9965d"/>
+      <stop offset="1" stop-color="#b9713f"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#sky)"/>
+  <!-- mesas -->
+  <path d="M0 150 L40 112 L120 112 L150 150 Z" fill="#c4683e"/>
+  <path d="M430 150 L470 96 L560 96 L600 150 Z" fill="#b65d38"/>
+  <path d="M250 150 L280 128 L330 128 L350 150 Z" fill="#cf7a49"/>
+  <rect y="148" width="640" height="212" fill="url(#ground)"/>
+  <!-- the road sweeping in -->
+  <path d="M-20 360 C150 300 250 230 330 190 C380 166 470 156 660 158 L660 196 C480 194 410 206 372 226 C300 262 230 320 170 360 Z" fill="#3b4652"/>
+  <path d="M-20 360 C150 300 250 230 330 190 C380 166 470 156 660 158" fill="none" stroke="#f5e8d0" stroke-width="5"/>
+  <path d="M170 360 C230 320 300 262 372 226 C410 206 480 194 660 196" fill="none" stroke="#e8553f" stroke-width="5" stroke-dasharray="14 10"/>
+  <path d="M80 345 C200 290 270 240 350 208 C400 188 480 176 640 176" fill="none" stroke="#dfcfad" stroke-width="3" stroke-dasharray="12 14"/>
+  <!-- rocket burst -->
+  <circle cx="455" cy="178" r="30" fill="#ff9b36" opacity="0.9"/>
+  <circle cx="455" cy="178" r="17" fill="#ffe9ad"/>
+  <circle cx="455" cy="178" r="44" fill="none" stroke="#ffe9ad" stroke-width="4" opacity="0.8"/>
+  <path d="M362 188 L430 181" stroke="#fff0c7" stroke-width="5" stroke-linecap="round" opacity="0.8"/>
+  <!-- kart: teal, behind -->
+  <g transform="translate(300 214) rotate(-12)">
+    <ellipse cx="0" cy="22" rx="44" ry="9" fill="#000" opacity="0.25"/>
+    <rect x="-40" y="-6" width="80" height="22" rx="6" fill="#41d9cb" stroke="#172635" stroke-width="3"/>
+    <rect x="-18" y="-20" width="34" height="16" rx="4" fill="#e9f3ee" stroke="#172635" stroke-width="3"/>
+    <circle cx="-25" cy="17" r="9" fill="#172635"/>
+    <circle cx="25" cy="17" r="9" fill="#172635"/>
+  </g>
+  <!-- kart: gold, drifting in front -->
+  <g transform="translate(170 282) rotate(-20)">
+    <ellipse cx="0" cy="32" rx="66" ry="12" fill="#000" opacity="0.28"/>
+    <path d="M-80 30 L-110 38 M-78 18 L-112 20" stroke="#f5e8d0" stroke-width="5" stroke-linecap="round" opacity="0.8"/>
+    <rect x="-58" y="-8" width="116" height="32" rx="8" fill="#ffbd43" stroke="#172635" stroke-width="4"/>
+    <rect x="-26" y="-30" width="50" height="24" rx="5" fill="#fff8e7" stroke="#172635" stroke-width="4"/>
+    <rect x="-8" y="-4" width="30" height="5" fill="#f66b91"/>
+    <circle cx="-36" cy="25" r="13" fill="#172635"/>
+    <circle cx="36" cy="25" r="13" fill="#172635"/>
+    <circle cx="-36" cy="25" r="5" fill="#ffc34a"/>
+    <circle cx="36" cy="25" r="5" fill="#ffc34a"/>
+  </g>
+  <!-- the shared camera's frame -->
+  <path d="M28 28 L28 64 M28 28 L64 28 M612 28 L612 64 M612 28 L576 28 M28 332 L28 296 M28 332 L64 332 M612 332 L612 296 M612 332 L576 332" stroke="#172635" stroke-width="6" stroke-linecap="round" fill="none"/>
+  <circle cx="586" cy="56" r="8" fill="#e8553f"/>
+</svg>

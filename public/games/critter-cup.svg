@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7fd3f7"/>
+      <stop offset="1" stop-color="#c8f0ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#sky)"/>
+  <rect y="250" width="640" height="110" fill="#86c75a"/>
+  <!-- the cup -->
+  <g transform="translate(320 52)">
+    <path d="M-40 0 H40 Q40 58 0 64 Q-40 58 -40 0 Z" fill="#ffd23f" stroke="#c99a1a" stroke-width="4"/>
+    <path d="M-40 10 Q-68 12 -60 34 Q-54 48 -32 44" fill="none" stroke="#ffd23f" stroke-width="8"/>
+    <path d="M40 10 Q68 12 60 34 Q54 48 32 44" fill="none" stroke="#ffd23f" stroke-width="8"/>
+    <rect x="-7" y="62" width="14" height="16" fill="#ffd23f"/>
+    <rect x="-26" y="76" width="52" height="12" rx="4" fill="#ffd23f"/>
+  </g>
+  <!-- the podium -->
+  <rect x="170" y="230" width="100" height="70" rx="8" fill="#d9dde6"/>
+  <rect x="270" y="200" width="100" height="100" rx="8" fill="#ffd23f"/>
+  <rect x="370" y="250" width="100" height="50" rx="8" fill="#e0975a"/>
+  <text x="220" y="280" font-family="sans-serif" font-weight="900" font-size="38" text-anchor="middle" fill="#fff">2</text>
+  <text x="320" y="265" font-family="sans-serif" font-weight="900" font-size="44" text-anchor="middle" fill="#fff">1</text>
+  <text x="420" y="288" font-family="sans-serif" font-weight="900" font-size="32" text-anchor="middle" fill="#fff">3</text>
+  <!-- frog (1st) -->
+  <g transform="translate(320 160)">
+    <ellipse cx="0" cy="40" rx="34" ry="8" fill="rgba(0,0,0,0.2)"/>
+    <circle cx="-15" cy="-14" r="13" fill="#35b257"/>
+    <circle cx="15" cy="-14" r="13" fill="#35b257"/>
+    <circle cx="0" cy="8" r="34" fill="#35b257" stroke="#1d6631" stroke-width="3"/>
+    <ellipse cx="0" cy="20" rx="19" ry="15" fill="#a6e6b6"/>
+    <circle cx="-15" cy="-15" r="7" fill="#fff"/><circle cx="-15" cy="-14" r="4" fill="#1b1b24"/>
+    <circle cx="15" cy="-15" r="7" fill="#fff"/><circle cx="15" cy="-14" r="4" fill="#1b1b24"/>
+    <path d="M-10 14 Q0 22 10 14" fill="none" stroke="#1d6631" stroke-width="3"/>
+    <circle cx="-38" cy="-16" r="9" fill="#35b257"/><circle cx="38" cy="-16" r="9" fill="#35b257"/>
+  </g>
+  <!-- pig (2nd) -->
+  <g transform="translate(220 192)">
+    <path d="M-24 -20 L-26 -40 L-10 -28 Z" fill="#c25a7a"/>
+    <path d="M24 -20 L26 -40 L10 -28 Z" fill="#c25a7a"/>
+    <circle cx="0" cy="4" r="30" fill="#ff8ac2" stroke="#8a3355" stroke-width="3"/>
+    <ellipse cx="0" cy="10" rx="11" ry="8" fill="#ffd0e6"/>
+    <circle cx="-4" cy="10" r="2" fill="#8a3355"/><circle cx="4" cy="10" r="2" fill="#8a3355"/>
+    <circle cx="-11" cy="-7" r="5" fill="#fff"/><circle cx="-11" cy="-6" r="3" fill="#1b1b24"/>
+    <circle cx="11" cy="-7" r="5" fill="#fff"/><circle cx="11" cy="-6" r="3" fill="#1b1b24"/>
+  </g>
+  <!-- bunny (3rd) -->
+  <g transform="translate(420 222)">
+    <ellipse cx="-9" cy="-44" rx="7" ry="20" fill="#2f7de1"/>
+    <ellipse cx="9" cy="-44" rx="7" ry="20" fill="#2f7de1"/>
+    <circle cx="0" cy="0" r="26" fill="#2f7de1" stroke="#163f7a" stroke-width="3"/>
+    <ellipse cx="0" cy="9" rx="14" ry="11" fill="#a9c9f5"/>
+    <circle cx="-9" cy="-8" r="5" fill="#fff"/><circle cx="-9" cy="-7" r="3" fill="#1b1b24"/>
+    <circle cx="9" cy="-8" r="5" fill="#fff"/><circle cx="9" cy="-7" r="3" fill="#1b1b24"/>
+  </g>
+  <!-- the crowd: penguin and turtle -->
+  <g transform="translate(90 290)">
+    <circle cx="0" cy="0" r="28" fill="#9257de" stroke="#4a2a7a" stroke-width="3"/>
+    <ellipse cx="0" cy="0" rx="18" ry="16" fill="#fff"/>
+    <path d="M-6 2 L6 2 L0 12 Z" fill="#ffa62b"/>
+    <circle cx="-7" cy="-7" r="3" fill="#1b1b24"/><circle cx="7" cy="-7" r="3" fill="#1b1b24"/>
+  </g>
+  <g transform="translate(560 300)">
+    <path d="M-60 10 A60 46 0 0 1 60 10 Z" fill="#3f7a3a"/>
+    <circle cx="74" cy="-6" r="18" fill="#6fb357"/>
+    <circle cx="80" cy="-10" r="4" fill="#1b1b24"/>
+  </g>
+  <text x="320" y="345" font-family="sans-serif" font-weight="900" font-size="34" text-anchor="middle" fill="#fff" stroke="#163844" stroke-width="6" paint-order="stroke">CRITTER CUP</text>
+</svg>

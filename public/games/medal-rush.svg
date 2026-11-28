@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#74c8f2"/>
+      <stop offset="1" stop-color="#d6f1ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#sky)"/>
+  <!-- stands -->
+  <rect y="0" width="640" height="92" fill="#59607a"/>
+  <g fill="#e8453c"><circle cx="30" cy="30" r="7"/><circle cx="150" cy="52" r="7"/><circle cx="270" cy="30" r="7"/><circle cx="420" cy="52" r="7"/><circle cx="560" cy="30" r="7"/></g>
+  <g fill="#f7c531"><circle cx="70" cy="54" r="7"/><circle cx="190" cy="30" r="7"/><circle cx="340" cy="54" r="7"/><circle cx="480" cy="30" r="7"/><circle cx="610" cy="54" r="7"/></g>
+  <g fill="#2f7de1"><circle cx="110" cy="30" r="7"/><circle cx="230" cy="54" r="7"/><circle cx="380" cy="30" r="7"/><circle cx="520" cy="54" r="7"/></g>
+  <!-- track -->
+  <rect y="92" width="640" height="268" fill="#cf5d38"/>
+  <rect y="156" width="640" height="3" fill="#fff"/>
+  <rect y="226" width="640" height="3" fill="#fff"/>
+  <rect y="296" width="640" height="3" fill="#fff"/>
+  <!-- the medal -->
+  <g transform="translate(320 150)">
+    <path d="M-26 -60 L-6 0 L10 0 L-10 -60 Z" fill="#e8453c"/>
+    <path d="M26 -60 L6 0 L-10 0 L10 -60 Z" fill="#2f7de1"/>
+    <circle cx="0" cy="38" r="56" fill="#ffd23f" stroke="#c99a1a" stroke-width="6"/>
+    <circle cx="0" cy="38" r="40" fill="none" stroke="#fff3b0" stroke-width="4"/>
+    <text x="0" y="56" font-family="sans-serif" font-weight="900" font-size="52" text-anchor="middle" fill="#c99a1a">1</text>
+  </g>
+  <!-- runners -->
+  <g transform="translate(110 300)">
+    <ellipse cx="0" cy="40" rx="30" ry="7" fill="rgba(0,0,0,0.22)"/>
+    <line x1="0" y1="-8" x2="22" y2="36" stroke="#f6c9a0" stroke-width="12" stroke-linecap="round"/>
+    <line x1="0" y1="-8" x2="-24" y2="28" stroke="#d9a073" stroke-width="12" stroke-linecap="round"/>
+    <rect x="-14" y="-52" width="30" height="46" rx="10" fill="#2f7de1" transform="rotate(14)"/>
+    <circle cx="14" cy="-66" r="17" fill="#f6c9a0"/>
+    <path d="M-2 -70 A17 17 0 0 1 30 -72 L30 -76 L-2 -76 Z" fill="#3a2418"/>
+  </g>
+  <g transform="translate(520 300)">
+    <ellipse cx="0" cy="40" rx="30" ry="7" fill="rgba(0,0,0,0.22)"/>
+    <line x1="0" y1="-8" x2="26" y2="20" stroke="#8d5a3b" stroke-width="12" stroke-linecap="round"/>
+    <line x1="0" y1="-8" x2="-22" y2="34" stroke="#a66d46" stroke-width="12" stroke-linecap="round"/>
+    <rect x="-14" y="-52" width="30" height="46" rx="10" fill="#35b257" transform="rotate(14)"/>
+    <circle cx="14" cy="-66" r="17" fill="#8d5a3b"/>
+    <path d="M-2 -70 A17 17 0 0 1 30 -72 L30 -76 L-2 -76 Z" fill="#111"/>
+  </g>
+</svg>

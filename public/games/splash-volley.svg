@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7fd4ff"/>
+      <stop offset="0.6" stop-color="#c9f1ff"/>
+      <stop offset="1" stop-color="#effcff"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2ec4d6" stop-opacity="0.85"/>
+      <stop offset="0.5" stop-color="#0e82b0"/>
+      <stop offset="1" stop-color="#084e80"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fffcdc" stop-opacity="0.95"/>
+      <stop offset="0.4" stop-color="#fff0aa" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#fff0aa" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="critterA" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="0.14" stop-color="#f2b86b"/>
+      <stop offset="1" stop-color="#a85d1e"/>
+    </radialGradient>
+    <radialGradient id="critterB" cx="0.35" cy="0.3" r="0.8">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="0.14" stop-color="#7fd36a"/>
+      <stop offset="1" stop-color="#2f7a2c"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <circle cx="1280" cy="250" r="380" fill="url(#sun)"/>
+  <g fill="#fff" opacity="0.92">
+    <rect x="150" y="190" width="240" height="50" rx="25"/><rect x="200" y="160" width="130" height="56" rx="28"/>
+    <rect x="720" y="120" width="280" height="52" rx="26"/><rect x="780" y="88" width="140" height="58" rx="29"/>
+  </g>
+  <path d="M0 650 Q200 540 420 640 T800 640 T1200 630 T1600 620 L1600 660 L0 660Z" fill="#bfe3e8"/>
+  <path d="M0 665 Q300 600 600 660 T1200 650 T1600 640 L1600 680 L0 680Z" fill="#a6d6d6"/>
+  <g stroke="#6ca7a5" stroke-width="7" stroke-linecap="round" fill="none">
+    <path d="M230 640 Q240 590 234 540"/><path d="M234 540 q-40 -10 -62 22 M234 540 q-20 -30 -60 -22 M234 540 q30 -26 66 -4 M234 540 q40 4 58 36"/>
+    <path d="M1380 635 Q1390 590 1384 548"/><path d="M1384 548 q-40 -10 -62 22 M1384 548 q-20 -30 -60 -22 M1384 548 q30 -26 66 -4 M1384 548 q40 4 58 36"/>
+  </g>
+  <path d="M1000 270 q25 -30 50 2 q25 -30 50 0" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/>
+  <!-- the net -->
+  <rect x="788" y="360" width="24" height="320" rx="12" fill="#f4efe6"/>
+  <rect x="788" y="368" width="12" height="18" fill="#ff7a59"/><rect x="800" y="368" width="12" height="18" fill="#3aa6ff"/>
+  <g stroke="#fff" stroke-width="2" opacity="0.6"><path d="M788 410 L812 422 M788 422 L812 410 M788 456 L812 468 M788 468 L812 456 M788 502 L812 514 M788 514 L812 502"/></g>
+  <!-- the ball, high over the net -->
+  <g transform="translate(980 250)">
+    <circle r="60" fill="#fff"/>
+    <path d="M0 0 L60 0 A60 60 0 0 1 30 52Z" fill="#ff5b5b"/><path d="M0 0 L30 52 A60 60 0 0 1 -30 52Z" fill="#fff"/>
+    <path d="M0 0 L-30 52 A60 60 0 0 1 -60 0Z" fill="#ffd84a"/><path d="M0 0 L-60 0 A60 60 0 0 1 -30 -52Z" fill="#fff"/>
+    <path d="M0 0 L-30 -52 A60 60 0 0 1 30 -52Z" fill="#3aa6ff"/><path d="M0 0 L30 -52 A60 60 0 0 1 60 0Z" fill="#fff"/>
+    <circle r="60" fill="none" stroke="#143050" stroke-opacity="0.55" stroke-width="4"/>
+    <ellipse cx="-20" cy="-26" rx="13" ry="7" fill="#fff" opacity="0.55" transform="rotate(-40 -20 -26)"/>
+  </g>
+  <ellipse cx="980" cy="688" rx="70" ry="12" fill="#0a4f73" opacity="0.22"/>
+  <!-- two critters, one a hop up -->
+  <g transform="translate(560 560)">
+    <circle r="86" fill="url(#critterA)"/><circle cy="3" r="80" fill="#f2b86b"/>
+    <ellipse cx="-34" cy="-14" rx="18" ry="21" fill="#fff"/><ellipse cx="34" cy="-14" rx="18" ry="21" fill="#fff"/>
+    <circle cx="-26" cy="-18" r="9" fill="#1c2433"/><circle cx="42" cy="-18" r="9" fill="#1c2433"/>
+    <path d="M-12 26 Q6 46 28 26" fill="none" stroke="#3a2418" stroke-width="6" stroke-linecap="round"/>
+    <path d="M-60 -78 L-34 -118 L-18 -70Z M60 -78 L34 -118 L18 -70Z" fill="#a85d1e"/>
+  </g>
+  <g transform="translate(1160 640)">
+    <circle r="86" fill="url(#critterB)"/><circle cy="3" r="80" fill="#7fd36a"/>
+    <ellipse cx="-34" cy="-14" rx="18" ry="21" fill="#fff"/><ellipse cx="34" cy="-14" rx="18" ry="21" fill="#fff"/>
+    <circle cx="-42" cy="-18" r="9" fill="#1c2433"/><circle cx="26" cy="-18" r="9" fill="#1c2433"/>
+    <ellipse cx="0" cy="26" rx="22" ry="12" fill="#3a2418"/>
+    <circle cx="-44" cy="-80" r="24" fill="#2f7a2c"/><circle cx="44" cy="-80" r="24" fill="#2f7a2c"/>
+  </g>
+  <!-- the water over their feet, with swim rings -->
+  <path d="M0 690 Q100 678 200 690 T400 690 T600 690 T800 690 T1000 690 T1200 690 T1400 690 T1600 690 L1600 900 L0 900Z" fill="url(#sea)"/>
+  <path d="M0 690 Q100 678 200 690 T400 690 T600 690 T800 690 T1000 690 T1200 690 T1400 690 T1600 690" fill="none" stroke="#fff" stroke-width="6" stroke-opacity="0.85"/>
+  <ellipse cx="560" cy="650" rx="116" ry="28" fill="none" stroke="#ff7a59" stroke-width="26"/>
+  <ellipse cx="560" cy="650" rx="116" ry="28" fill="none" stroke="#fff" stroke-width="9" stroke-dasharray="34 54"/>
+  <ellipse cx="1160" cy="730" rx="116" ry="28" fill="none" stroke="#3aa6ff" stroke-width="26"/>
+  <ellipse cx="1160" cy="730" rx="116" ry="28" fill="none" stroke="#fff" stroke-width="9" stroke-dasharray="34 54"/>
+  <!-- five stars for each side -->
+  <g fill="#ffd84a" stroke="#b8860b" stroke-width="3">
+    <path id="s" d="M0 -26 L7 -8 L27 -8 L11 4 L17 24 L0 12 L-17 24 L-11 4 L-27 -8 L-7 -8Z" transform="translate(120 830)"/>
+    <use href="#s" x="60"/><use href="#s" x="120"/>
+  </g>
+  <g fill="#fff" fill-opacity="0.25" stroke="#fff" stroke-opacity="0.45" stroke-width="3">
+    <use href="#s" x="180"/><use href="#s" x="240"/>
+  </g>
+  <g fill="#ffd84a" stroke="#b8860b" stroke-width="3">
+    <use href="#s" x="1140"/>
+  </g>
+  <g fill="#fff" fill-opacity="0.25" stroke="#fff" stroke-opacity="0.45" stroke-width="3">
+    <use href="#s" x="1200"/><use href="#s" x="1260"/><use href="#s" x="1320"/><use href="#s" x="1380"/>
+  </g>
+</svg>

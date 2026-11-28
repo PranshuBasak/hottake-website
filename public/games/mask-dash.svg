@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8fdcc0"/>
+      <stop offset="0.6" stop-color="#d9f2b8"/>
+      <stop offset="1" stop-color="#fff4c4"/>
+    </linearGradient>
+    <radialGradient id="orb" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.35" stop-color="#d68cff"/>
+      <stop offset="0.7" stop-color="#8c3cdc" stop-opacity="0.8"/>
+      <stop offset="1" stop-color="#7828c8" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#sky)"/>
+  <circle cx="540" cy="80" r="34" fill="#fffad7"/>
+  <g fill="#7cc08a">
+    <ellipse cx="60" cy="200" rx="80" ry="56"/><ellipse cx="190" cy="214" rx="70" ry="48"/>
+    <ellipse cx="420" cy="206" rx="86" ry="58"/><ellipse cx="590" cy="218" rx="74" ry="50"/>
+  </g>
+  <rect y="222" width="640" height="40" fill="#5aa86a"/>
+  <!-- ground with a gap -->
+  <g stroke="#2a1a12" stroke-width="4">
+    <rect x="-4" y="270" width="290" height="100" fill="#8a5a32"/>
+    <rect x="-4" y="270" width="290" height="14" fill="#5cc94a"/>
+    <rect x="380" y="250" width="270" height="120" fill="#8a5a32"/>
+    <rect x="380" y="250" width="270" height="14" fill="#5cc94a"/>
+  </g>
+  <rect x="286" y="300" width="94" height="60" fill="#12301c" opacity="0.6"/>
+  <!-- sack -->
+  <g stroke="#2a1a12" stroke-width="3" stroke-linejoin="round">
+    <path d="M520 214 Q510 244 522 250 L550 250 Q562 244 554 214 Z" fill="#c99a5f"/>
+    <path d="M526 214 L522 198 L537 206 L551 198 L547 214 Z" fill="#b5874f"/>
+    <circle cx="537" cy="234" r="9" fill="#fff1d2" stroke-width="2"/>
+  </g>
+  <text x="537" y="239" font-family="sans-serif" font-weight="900" font-size="14" text-anchor="middle" fill="#2a1a12">?</text>
+  <!-- runner behind, horn mask -->
+  <g transform="translate(150 270)" stroke="#2a1a12" stroke-width="3">
+    <ellipse cx="-12" cy="-4" rx="10" ry="6" fill="#2a5a8a"/><ellipse cx="14" cy="-4" rx="10" ry="6" fill="#2a5a8a"/>
+    <ellipse cx="0" cy="-32" rx="30" ry="28" fill="#4f8fe0"/>
+    <path d="M0 -60 Q22 -70 14 -86 Q14 -70 -4 -64 Z" fill="#5a3a2a"/>
+    <path d="M18 -60 Q40 -70 32 -86 Q32 -70 14 -64 Z" fill="#5a3a2a"/>
+    <ellipse cx="16" cy="-44" rx="16" ry="19" fill="#f2ead8"/>
+    <rect x="4" y="-38" width="24" height="4" fill="#e0403a" stroke="none"/>
+    <ellipse cx="10" cy="-48" rx="4" ry="3" fill="#2a1a12" stroke="none"/><ellipse cx="22" cy="-48" rx="4" ry="3" fill="#2a1a12" stroke="none"/>
+  </g>
+  <!-- orb with a trail -->
+  <g opacity="0.45"><circle cx="230" cy="214" r="14" fill="url(#orb)"/><circle cx="250" cy="214" r="17" fill="url(#orb)"/></g>
+  <circle cx="275" cy="214" r="24" fill="url(#orb)"/>
+  <circle cx="275" cy="214" r="10" fill="none" stroke="#fff" stroke-width="3"/>
+  <!-- the leader, sun mask, mid-jump over the gap, with the crown -->
+  <g transform="translate(340 214)" stroke="#2a1a12" stroke-width="3.5" stroke-linejoin="round">
+    <ellipse cx="-12" cy="-8" rx="11" ry="7" fill="#9c2a40"/><ellipse cx="14" cy="-10" rx="11" ry="7" fill="#9c2a40"/>
+    <ellipse cx="-34" cy="-62" rx="8" ry="10" fill="#ff4f6d"/><ellipse cx="34" cy="-64" rx="8" ry="10" fill="#ff4f6d"/>
+    <ellipse cx="0" cy="-38" rx="34" ry="32" fill="#ff4f6d"/>
+    <ellipse cx="-4" cy="-26" rx="20" ry="14" fill="#ff98aa" stroke="none"/>
+    <g fill="#ff8a2a">
+      <path d="M10 -78 L16 -92 L22 -78 Z"/><path d="M28 -68 L42 -74 L36 -60 Z"/><path d="M34 -46 L48 -44 L36 -36 Z"/>
+      <path d="M-6 -68 L-18 -78 L-14 -62 Z"/><path d="M-10 -46 L-24 -46 L-12 -38 Z"/>
+    </g>
+    <circle cx="14" cy="-52" r="20" fill="#ffcf3f"/>
+    <ellipse cx="7" cy="-55" rx="4.5" ry="3" fill="#2a1a12" stroke="none"/><ellipse cx="21" cy="-55" rx="4.5" ry="3" fill="#2a1a12" stroke="none"/>
+    <path d="M6 -42 L10 -39 L14 -42 L18 -39 L22 -42" fill="none" stroke-width="2.5"/>
+    <path d="M-6 -104 L-4 -124 L6 -114 L14 -128 L22 -114 L32 -124 L34 -104 Z" fill="#ffd23f"/>
+  </g>
+  <!-- the leader's card -->
+  <g>
+    <rect x="490" y="20" width="130" height="66" rx="14" fill="#2a1a12" fill-opacity="0.85" stroke="#ff4f6d" stroke-width="4"/>
+    <circle cx="530" cy="53" r="20" fill="#ff4f6d" stroke="#2a1a12" stroke-width="3"/>
+    <circle cx="530" cy="49" r="11" fill="#ffcf3f"/>
+    <circle cx="588" cy="53" r="24" fill="none" stroke="#ffffff" stroke-opacity="0.2" stroke-width="6"/>
+    <path d="M588 29 A24 24 0 1 1 566 63" fill="none" stroke="#ff4f6d" stroke-width="6"/>
+    <text x="588" y="63" font-family="sans-serif" font-weight="900" font-size="28" text-anchor="middle" fill="#fff" stroke="#2a1a12" stroke-width="5" paint-order="stroke">23</text>
+  </g>
+</svg>

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd9a8"/>
+      <stop offset="0.6" stop-color="#ffeccd"/>
+      <stop offset="1" stop-color="#fff6e4"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fffad6" stop-opacity="0.95"/>
+      <stop offset="0.4" stop-color="#ffd696" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#ffd696" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="burst" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff4aa" stop-opacity="0.95"/>
+      <stop offset="0.45" stop-color="#ffd84a" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#ffd84a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <circle cx="800" cy="640" r="520" fill="url(#sun)"/>
+  <path d="M0 900 L0 700 Q200 620 420 690 T860 680 T1280 690 T1600 650 L1600 900 Z" fill="#eeb48b"/>
+  <path d="M0 900 L0 770 Q300 710 600 770 T1200 760 T1600 770 L1600 900 Z" fill="#e19f78"/>
+  <rect x="0" y="790" width="1600" height="110" fill="#7cc368"/>
+  <rect x="0" y="790" width="1600" height="12" fill="#5fa84f"/>
+  <!-- left crane and tower (Sun crew) -->
+  <rect x="150" y="140" width="30" height="650" fill="#8a4a12"/>
+  <rect x="130" y="130" width="540" height="36" rx="8" fill="#8a4a12"/>
+  <rect x="160" y="132" width="170" height="32" rx="8" fill="#ffb02e"/>
+  <g stroke-linejoin="round" stroke="#46240f" stroke-width="5">
+    <rect x="260" y="718" width="300" height="72" rx="8" fill="#b9a48f"/>
+    <rect x="276" y="646" width="268" height="72" rx="8" fill="#ff9a3c"/>
+    <rect x="290" y="574" width="240" height="72" rx="8" fill="#ffb347"/>
+    <rect x="290" y="502" width="240" height="72" rx="8" fill="#f27f2a" stroke="#ffd84a" stroke-width="8"/>
+  </g>
+  <circle cx="410" cy="682" r="27" fill="#f2b86b" stroke="#46240f" stroke-width="3"/>
+  <circle cx="410" cy="610" r="27" fill="#7fd36a" stroke="#46240f" stroke-width="3"/>
+  <circle cx="410" cy="538" r="27" fill="#ffe066" stroke="#46240f" stroke-width="3"/>
+  <circle cx="400" cy="676" r="4" fill="#2b1a12"/><circle cx="420" cy="676" r="4" fill="#2b1a12"/>
+  <circle cx="400" cy="604" r="4" fill="#2b1a12"/><circle cx="420" cy="604" r="4" fill="#2b1a12"/>
+  <circle cx="400" cy="532" r="4" fill="#2b1a12"/><circle cx="420" cy="532" r="4" fill="#2b1a12"/>
+  <circle cx="410" cy="500" r="120" fill="url(#burst)"/>
+  <!-- the swinging block -->
+  <line x1="470" y1="170" x2="560" y2="330" stroke="#6e4a2a" stroke-width="6"/>
+  <g transform="translate(560 330) rotate(-16)" stroke="#46240f" stroke-width="5">
+    <rect x="-110" y="0" width="220" height="72" rx="8" fill="#ffc266"/>
+  </g>
+  <!-- right tower (Sea crew) -->
+  <rect x="1420" y="140" width="30" height="650" fill="#0f5a68"/>
+  <rect x="930" y="130" width="520" height="36" rx="8" fill="#0f5a68"/>
+  <rect x="1120" y="132" width="170" height="32" rx="8" fill="#2ec4d6"/>
+  <g stroke-linejoin="round" stroke="#46240f" stroke-width="5">
+    <rect x="1050" y="718" width="300" height="72" rx="8" fill="#b9a48f"/>
+    <rect x="1066" y="646" width="268" height="72" rx="8" fill="#2fb5c9"/>
+    <rect x="1086" y="574" width="228" height="72" rx="8" fill="#4cc9d9"/>
+  </g>
+  <circle cx="1200" cy="682" r="27" fill="#f6f0ee" stroke="#46240f" stroke-width="3"/>
+  <circle cx="1200" cy="610" r="27" fill="#b97a4a" stroke="#46240f" stroke-width="3"/>
+  <!-- the cannonball -->
+  <path d="M520 480 Q800 150 1130 520" fill="none" stroke="#ffffff" stroke-width="8" stroke-dasharray="2 22" stroke-linecap="round"/>
+  <circle cx="860" cy="260" r="34" fill="#2b2430" stroke="#ffffff" stroke-width="5"/>
+  <circle cx="848" cy="248" r="10" fill="#ffffff" fill-opacity="0.5"/>
+</svg>

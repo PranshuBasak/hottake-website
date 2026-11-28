@@ -1,5 +1,87 @@
 [
   {
+    "id": "the-office",
+    "name": "A Office",
+    "tagline": "Do the posted tasks, take breaks, and keep the team going all shift.",
+    "description": "Co-op office shift: work the posted tasks and take breaks before you burn out.",
+    "tags": [
+      "party",
+      "co-op",
+      "workplace"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": true,
+    "stick": "D-pad",
+    "buttons": [
+      "Work"
+    ],
+    "cover": "/games/the-office.svg",
+    "thumb": "/games/thumbs/the-office.webp",
+    "credit": {
+      "author": "Air Jam contributors",
+      "url": "https://github.com/vucinatim/air-jam",
+      "license": "MIT",
+      "notes": "Port of The Office from the Air Jam repository (MIT). Copyright notice, kept assets and what was dropped in CREDITS.md and LICENSE."
+    }
+  },
+  {
+    "id": "air-capture",
+    "name": "Air Capture",
+    "tagline": "Grab the other team's flag and fly it home to your base.",
+    "description": "Two hover-ship teams battle over a space arena to steal each other's flag.",
+    "tags": [
+      "party",
+      "team",
+      "3d",
+      "shooter"
+    ],
+    "players": {
+      "min": 2,
+      "max": 8
+    },
+    "coop": false,
+    "stick": "Joystick",
+    "buttons": [
+      "Shoot",
+      "Ability"
+    ],
+    "cover": "/games/air-capture.svg",
+    "thumb": "/games/thumbs/air-capture.webp",
+    "credit": {
+      "author": "Air Jam contributors",
+      "url": "https://github.com/vucinatim/air-jam",
+      "license": "MIT",
+      "notes": "Port of Air Capture from the Air Jam repository (MIT). Copyright notice and third-party licence texts in CREDITS.md, LICENSE, LICENSE-three.txt and THIRD-PARTY-LICENSES.txt."
+    }
+  },
+  {
+    "id": "axe-toss",
+    "name": "Axe Toss",
+    "tagline": "Throw axes, pick them up again. Most knock-outs wins.",
+    "description": "Felt puppets throw toy axes across five stage sets. Pick them up, throw again.",
+    "tags": [
+      "party",
+      "arena",
+      "fighting"
+    ],
+    "players": {
+      "min": 2,
+      "max": 8
+    },
+    "coop": false,
+    "stick": "Joystick",
+    "buttons": [
+      "Jump",
+      "Throw"
+    ],
+    "cover": "/games/axe-toss.svg",
+    "thumb": "/games/thumbs/axe-toss.webp",
+    "credit": null
+  },
+  {
     "id": "beetle-ball",
     "name": "Beetle Ball",
     "tagline": "Beetles, a seed ball and two flower-pot goals. Three minutes, most goals wins.",
@@ -77,6 +159,32 @@
     }
   },
   {
+    "id": "bonk-run",
+    "name": "Bonk Run",
+    "tagline": "Swipe to dodge the mallets! Most stars after 3 stages wins.",
+    "description": "Critters race a sky path. Swipe past mallets, bombs and rings; grab the stars.",
+    "tags": [
+      "party",
+      "runner",
+      "versus"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "stick": "swipe",
+    "buttons": [
+      "up",
+      "down",
+      "left",
+      "right"
+    ],
+    "cover": "/games/bonk-run.svg",
+    "thumb": "/games/thumbs/bonk-run.webp",
+    "credit": null
+  },
+  {
     "id": "bumper-bloom",
     "name": "Bumper Bloom",
     "tagline": "Roll, dash and bump rivals off a shrinking lily pad. Last flower blooms.",
@@ -97,6 +205,32 @@
     ],
     "cover": "/games/bumper-bloom.svg",
     "thumb": "/games/thumbs/bumper-bloom.webp",
+    "credit": null
+  },
+  {
+    "id": "candy-dash",
+    "name": "Candy Dash",
+    "tagline": "Swipe to dodge! Don't fall off the back. Last runner with lives wins.",
+    "description": "Candy critters race down a sweet track. Swipe to switch lanes, jump and slide.",
+    "tags": [
+      "party",
+      "runner",
+      "survival"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "stick": "swipe",
+    "buttons": [
+      "up",
+      "down",
+      "left",
+      "right"
+    ],
+    "cover": "/games/candy-dash.svg",
+    "thumb": "/games/thumbs/candy-dash.webp",
     "credit": null
   },
   {
@@ -154,6 +288,31 @@
     }
   },
   {
+    "id": "castle-crew",
+    "name": "Castle Crew",
+    "tagline": "Load the cannons, fire at the goblins. Keep the castle standing!",
+    "description": "A crew of toy builders hauls cannonballs up ladders to hold the fort.",
+    "tags": [
+      "co-op",
+      "party",
+      "defence"
+    ],
+    "players": {
+      "min": 1,
+      "max": 6
+    },
+    "coop": true,
+    "stick": "Joystick",
+    "buttons": [
+      "Jump",
+      "Grab",
+      "Fire"
+    ],
+    "cover": "/games/castle-crew.svg",
+    "thumb": "/games/thumbs/castle-crew.webp",
+    "credit": null
+  },
+  {
     "id": "coin-clash",
     "name": "Coin Clash",
     "tagline": "Grab coins, stomp rivals, dash to bump. Most coins in 90 seconds wins.",
@@ -178,6 +337,29 @@
     "credit": null
   },
   {
+    "id": "critter-cup",
+    "name": "Critter Cup",
+    "tagline": "Win the minigames for cup points. Most points takes the cup!",
+    "description": "Five silly minigames in a row. Win each for cup points; most points wins.",
+    "tags": [
+      "party",
+      "minigames",
+      "cup"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "stick": "D-pad",
+    "buttons": [
+      "Jump"
+    ],
+    "cover": "/games/critter-cup.svg",
+    "thumb": "/games/thumbs/critter-cup.webp",
+    "credit": null
+  },
+  {
     "id": "crown-keep",
     "name": "Crown Keep",
     "tagline": "Grab the crown, keep the crown. Stomp or dash the holder to steal it.",
@@ -199,6 +381,29 @@
     ],
     "cover": "/games/crown-keep.svg",
     "thumb": "/games/thumbs/crown-keep.webp",
+    "credit": null
+  },
+  {
+    "id": "dart-hop",
+    "name": "Dart Hop",
+    "tagline": "Hold to charge, let go to flip. First across wins!",
+    "description": "Charge and flip your dart across giant toys. Bonk rivals. First to the finish wins.",
+    "tags": [
+      "party",
+      "race",
+      "skill"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "stick": "Buttons only",
+    "buttons": [
+      "Hop"
+    ],
+    "cover": "/games/dart-hop.svg",
+    "thumb": "/games/thumbs/dart-hop.webp",
     "credit": null
   },
   {
@@ -304,6 +509,31 @@
     ],
     "cover": "/games/elemental-duel.svg",
     "thumb": "/games/thumbs/elemental-duel.webp",
+    "credit": null
+  },
+  {
+    "id": "fence-feud",
+    "name": "Fence Feud",
+    "tagline": "Fling junk over the fence. Empty the other house to win!",
+    "description": "Two households fling garden junk over the fence until one house is empty.",
+    "tags": [
+      "party",
+      "teams",
+      "physics",
+      "turn-based"
+    ],
+    "players": {
+      "min": 2,
+      "max": 8
+    },
+    "coop": false,
+    "stick": "sling",
+    "buttons": [
+      "Fire",
+      "Trick"
+    ],
+    "cover": "/games/fence-feud.svg",
+    "thumb": "/games/thumbs/fence-feud.webp",
     "credit": null
   },
   {
@@ -427,6 +657,54 @@
     "credit": null
   },
   {
+    "id": "hoop-hop",
+    "name": "Hoop Hop",
+    "tagline": "Hold Shoot to score. Jump on rivals' heads to steal the ball.",
+    "description": "Two teams, two hoops. Dunk for three, stomp heads to steal, grab power-up boxes.",
+    "tags": [
+      "party",
+      "sport",
+      "team"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "stick": "Joystick",
+    "buttons": [
+      "Jump",
+      "Shoot"
+    ],
+    "cover": "/games/hoop-hop.svg",
+    "thumb": "/games/thumbs/hoop-hop.webp",
+    "credit": null
+  },
+  {
+    "id": "kitchen-catch",
+    "name": "Kitchen Catch",
+    "tagline": "Cook the orders together. Throw food over the counter!",
+    "description": "Two chefs, one split kitchen. Chop, cook, and throw food across the counter.",
+    "tags": [
+      "party",
+      "co-op",
+      "cooking"
+    ],
+    "players": {
+      "min": 2,
+      "max": 2
+    },
+    "coop": true,
+    "stick": "Joystick",
+    "buttons": [
+      "Grab",
+      "Throw"
+    ],
+    "cover": "/games/kitchen-catch.svg",
+    "thumb": "/games/thumbs/kitchen-catch.webp",
+    "credit": null
+  },
+  {
     "id": "lantern-sneak",
     "name": "Lantern Sneak",
     "tagline": "Creep to the shrine. Move in the lantern's light and you turn to stone.",
@@ -543,6 +821,30 @@
     "credit": null
   },
   {
+    "id": "ludo",
+    "name": "Ludo",
+    "tagline": "Roll a 6 to start, race four pieces home, bump rivals back.",
+    "description": "Classic Ludo for up to four; computer players fill empty colours.",
+    "tags": [
+      "party",
+      "board",
+      "turns"
+    ],
+    "players": {
+      "min": 1,
+      "max": 4
+    },
+    "coop": false,
+    "stick": "D-pad",
+    "buttons": [
+      "Roll",
+      "Move"
+    ],
+    "cover": "/games/ludo.svg",
+    "thumb": "/games/thumbs/ludo.webp",
+    "credit": null
+  },
+  {
     "id": "magnet-grab",
     "name": "Magnet Grab",
     "tagline": "Hold Magnet to pull bolts in. Most bolts wins.",
@@ -563,6 +865,54 @@
     ],
     "cover": "/games/magnet-grab.svg",
     "thumb": "/games/thumbs/magnet-grab.webp",
+    "credit": null
+  },
+  {
+    "id": "mask-dash",
+    "name": "Mask Dash",
+    "tagline": "Stay in front for 22.5 seconds to score! First to 3 points wins.",
+    "description": "Masked critters race a side-scrolling jungle. Stay in front to score; first to 3 wins.",
+    "tags": [
+      "party",
+      "platformer",
+      "race",
+      "versus"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "stick": "Joystick",
+    "buttons": [
+      "Jump",
+      "Item"
+    ],
+    "cover": "/games/mask-dash.svg",
+    "thumb": "/games/thumbs/mask-dash.webp",
+    "credit": null
+  },
+  {
+    "id": "medal-rush",
+    "name": "Medal Rush",
+    "tagline": "Win medals in six events. Tap fast, time it right!",
+    "description": "Six stadium events: sprint, hurdles, swim, long jump, javelin and hammer. Win medals.",
+    "tags": [
+      "party",
+      "sports",
+      "tapping"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "stick": "Joystick",
+    "buttons": [
+      "Go"
+    ],
+    "cover": "/games/medal-rush.svg",
+    "thumb": "/games/thumbs/medal-rush.webp",
     "credit": null
   },
   {
@@ -769,14 +1119,39 @@
     "credit": null
   },
   {
+    "id": "pocket-racers",
+    "name": "Pocket Racers",
+    "tagline": "Stay on screen! Last car in view scores. First to 5 wins.",
+    "description": "Tiny RC cars race through the house. Fall off the screen and you're out.",
+    "tags": [
+      "party",
+      "racing",
+      "survival"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "stick": "Joystick",
+    "buttons": [
+      "Gas",
+      "Boost"
+    ],
+    "cover": "/games/pocket-racers.svg",
+    "thumb": "/games/thumbs/pocket-racers.webp",
+    "credit": null
+  },
+  {
     "id": "putt-panic",
     "name": "Putt Panic",
-    "tagline": "Mini golf against the clock. Windmills, sliders and everyone's balls in the way.",
-    "description": "Turn-based mini golf on a seaside boardwalk, with windmills, sliders and bumpers: 6 holes for 2-3 players, 4 for 4-5, 3 for 6-8. On your turn, aim with the stick, hold Putt to set the power and let go to hit; the 15 s shot clock putts for you. The farthest ball putts next, and balls knock each other about. Everyone has their own 25 s time bank per hole, used while you aim; a ball still out after 6 strokes, or when your bank runs dry, is picked up and scores 7. Fewest total strokes wins.",
+    "tagline": "3D mini golf against the clock. Slopes, jumps, lava and a trophy podium.",
+    "description": "Turn-based 3D mini golf, with the camera behind your ball. Five worlds of four holes each (Meadow, Snow Forest, Tropical Islands, Volcano and Desert), with slopes, ramps, jumps, water and lava. Play a tournament through one world (4 holes for 2-5 players, 3 for 6-8) or practise a single hole. On your turn, aim with the stick, hold Putt to set the power and let go to hit; the 15 s shot clock putts for you. The farthest ball putts next, and everyone has their own 25 s time bank per hole, used while you aim. Each hole has a par and a named result, from HOLE IN ONE to DOUBLE BOGEY. A ball still out at par + 3 strokes, or when your bank runs dry, is picked up and scores par + 4. Fewest strokes wins, with a trophy podium at the end.",
     "tags": [
       "party",
       "golf",
-      "turn-based"
+      "turn-based",
+      "3d"
     ],
     "players": {
       "min": 2,
@@ -789,7 +1164,12 @@
     ],
     "cover": "/games/putt-panic.svg",
     "thumb": "/games/thumbs/putt-panic.webp",
-    "credit": null
+    "credit": {
+      "author": "Michael Gerdes (Open-Golf)",
+      "url": "https://github.com/mgerdes/Open-Golf",
+      "license": "MIT",
+      "notes": "Ball physics ported from Open-Golf; holes, art and game are HotTake's. 3D with OGL (Unlicense)."
+    }
   },
   {
     "id": "reflex-rumble",
@@ -917,6 +1297,38 @@
     "credit": null
   },
   {
+    "id": "scrap-rally",
+    "name": "Scrap Rally",
+    "tagline": "Stay in the picture: fall behind the camera and you're out.",
+    "description": "Toy karts on one shared screen: drift, rockets and mines, last kart in shot scores.",
+    "tags": [
+      "party",
+      "racing",
+      "3d",
+      "versus"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "stick": "Joystick",
+    "buttons": [
+      "Gas",
+      "Brake",
+      "Fire",
+      "Item"
+    ],
+    "cover": "/games/scrap-rally.svg",
+    "thumb": "/games/thumbs/scrap-rally.webp",
+    "credit": {
+      "author": "Benjamin Rast",
+      "url": "https://github.com/dziksu/turbo-rumble",
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "notes": "Port of Turbo Rumble; non-commercial use only. Required Notice in CREDITS.md; models CC0 (Kenney), sounds CC0 and CC BY 3.0, fonts SIL OFL 1.1, three.js MIT."
+    }
+  },
+  {
     "id": "scroll-sprint",
     "name": "Scroll Sprint",
     "tagline": "Outrun the storm as the screen speeds up. Last runner standing, best of 3.",
@@ -938,6 +1350,36 @@
     "cover": "/games/scroll-sprint.svg",
     "thumb": "/games/thumbs/scroll-sprint.webp",
     "credit": null
+  },
+  {
+    "id": "shadow-paint",
+    "name": "Shadow Paint",
+    "tagline": "Your shadow paints the sand: own the most at nightfall.",
+    "description": "Giant birds over a sunset desert: your shadow paints the sand in your colour.",
+    "tags": [
+      "party",
+      "arena",
+      "3d",
+      "territory"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "stick": "Joystick",
+    "buttons": [
+      "Dive",
+      "Wing"
+    ],
+    "cover": "/games/shadow-paint.svg",
+    "thumb": "/games/thumbs/shadow-paint.webp",
+    "credit": {
+      "author": "Brieuc Crosson",
+      "url": "https://github.com/briossant/ombres",
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "notes": "Port of Ombres (built by Claude Opus 5.5 under Brieuc Crosson's supervision); non-commercial use only. Required Notice in CREDITS.md; assets CC0, CC BY 4.0 (English narrator voice) and SIL OFL 1.1."
+    }
   },
   {
     "id": "shard-rink",
@@ -1032,6 +1474,29 @@
     "credit": null
   },
   {
+    "id": "splash-volley",
+    "name": "Splash Volley",
+    "tagline": "Bump the ball over the net. Water on your side is their point.",
+    "description": "Bump the ball over the net. Water on your side is their point.",
+    "tags": [
+      "party",
+      "sports",
+      "team"
+    ],
+    "players": {
+      "min": 2,
+      "max": 8
+    },
+    "coop": false,
+    "stick": "Joystick",
+    "buttons": [
+      "Hop"
+    ],
+    "cover": "/games/splash-volley.svg",
+    "thumb": "/games/thumbs/splash-volley.webp",
+    "credit": null
+  },
+  {
     "id": "spoke-race",
     "name": "Spoke Race",
     "tagline": "Shake the die, race your tops round the wheel, bonk rivals back to base.",
@@ -1113,6 +1578,29 @@
       "license": "MIT",
       "notes": "Sushi Paws: ported from Sushi Paws: Conveyor Clash by Clyde Junior (@clydejuniordev). 3D with three.js (MIT)."
     }
+  },
+  {
+    "id": "swing-stack",
+    "name": "Swing Stack",
+    "tagline": "Stack blocks to the sky. Perfect streaks cannonball the rival tower.",
+    "description": "Drop swinging blocks to stack your crew's tower. Three perfects fire a cannonball.",
+    "tags": [
+      "party",
+      "timing",
+      "team"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "stick": "Buttons only",
+    "buttons": [
+      "Drop"
+    ],
+    "cover": "/games/swing-stack.svg",
+    "thumb": "/games/thumbs/swing-stack.webp",
+    "credit": null
   },
   {
     "id": "switch-sync",

@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6ec8ff"/>
+      <stop offset="0.6" stop-color="#bfe9ff"/>
+      <stop offset="1" stop-color="#f2fbff"/>
+    </linearGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#d6ecff"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#sky)"/>
+  <rect y="150" width="640" height="210" fill="url(#sea)"/>
+  <g fill="#ffffff" opacity="0.85">
+    <ellipse cx="90" cy="70" rx="46" ry="24"/><ellipse cx="128" cy="62" rx="40" ry="26"/>
+    <ellipse cx="520" cy="50" rx="44" ry="22"/><ellipse cx="556" cy="60" rx="36" ry="20"/>
+  </g>
+  <!-- the sky path -->
+  <polygon points="300,150 340,150 560,360 80,360" fill="#ff5d73"/>
+  <polygon points="303,150 337,150 536,360 104,360" fill="#fff4d9"/>
+  <polygon points="310,175 330,175 360,215 280,215" fill="#ffe3a6"/>
+  <polygon points="270,250 370,250 410,310 230,310" fill="#ffe3a6"/>
+  <g stroke="#ffffff" stroke-width="4">
+    <line x1="311" y1="150" x2="212" y2="360"/><line x1="320" y1="150" x2="320" y2="360"/><line x1="329" y1="150" x2="428" y2="360"/>
+  </g>
+  <!-- floating islands -->
+  <g stroke="#2b2148" stroke-width="4">
+    <path d="M30 210 Q75 290 120 210 Z" fill="#b5835a"/><ellipse cx="75" cy="210" rx="46" ry="13" fill="#7ce07a"/>
+    <path d="M540 200 Q585 270 630 200 Z" fill="#a47148"/><ellipse cx="585" cy="200" rx="46" ry="12" fill="#9be86d"/>
+  </g>
+  <!-- the rainbow gate -->
+  <g fill="none" stroke-width="7">
+    <path d="M276 152 A44 38 0 0 1 364 152" stroke="#ff4f6d"/>
+    <path d="M283 152 A37 31 0 0 1 357 152" stroke="#ffd23f"/>
+    <path d="M290 152 A30 24 0 0 1 350 152" stroke="#59d97f"/>
+    <path d="M297 152 A23 17 0 0 1 343 152" stroke="#4fb6ff"/>
+  </g>
+  <!-- a star and a ? block -->
+  <polygon points="250,210 256,224 271,225 259,234 263,248 250,240 237,248 241,234 229,225 244,224" fill="#ffd23f" stroke="#b9780a" stroke-width="3"/>
+  <rect x="372" y="196" width="40" height="40" rx="7" fill="#4fb6ff" stroke="#2b2148" stroke-width="4"/>
+  <text x="392" y="226" font-family="Arial Rounded MT Bold, Segoe UI, sans-serif" font-size="30" font-weight="900" text-anchor="middle" fill="#ffffff" stroke="#2b2148" stroke-width="2">?</text>
+  <!-- the toy mallet swinging in from the left -->
+  <rect x="62" y="150" width="16" height="190" rx="6" fill="#c98b4f" stroke="#2b2148" stroke-width="4"/>
+  <line x1="70" y1="190" x2="230" y2="250" stroke="#2b2148" stroke-width="14" stroke-linecap="round"/>
+  <line x1="70" y1="190" x2="230" y2="250" stroke="#f2c37a" stroke-width="8" stroke-linecap="round"/>
+  <g transform="translate(240 254) rotate(20)">
+    <rect x="-30" y="-46" width="60" height="92" rx="20" fill="#ff4f6d" stroke="#2b2148" stroke-width="5"/>
+    <rect x="-30" y="-12" width="60" height="24" fill="#ffd23f"/>
+    <rect x="-30" y="-46" width="60" height="92" rx="20" fill="none" stroke="#2b2148" stroke-width="5"/>
+  </g>
+  <!-- the bunny runner on its lane marker -->
+  <rect x="326" y="318" width="80" height="28" rx="6" fill="#ffd23f" stroke="#ffffff" stroke-width="4"/>
+  <g stroke="#2b2148" stroke-width="5">
+    <rect x="334" y="170" width="24" height="70" rx="12" fill="#8e7cff" transform="rotate(-10 346 205)"/>
+    <rect x="372" y="170" width="24" height="70" rx="12" fill="#8e7cff" transform="rotate(10 384 205)"/>
+    <ellipse cx="366" cy="272" rx="48" ry="52" fill="#8e7cff"/>
+    <ellipse cx="350" cy="262" rx="10" ry="12" fill="#ffffff" stroke-width="3"/>
+    <ellipse cx="382" cy="262" rx="10" ry="12" fill="#ffffff" stroke-width="3"/>
+  </g>
+  <circle cx="352" cy="264" r="5" fill="#2b2148"/><circle cx="384" cy="264" r="5" fill="#2b2148"/>
+  <path d="M356 284 Q366 294 376 284" fill="none" stroke="#2b2148" stroke-width="4" stroke-linecap="round"/>
+  <!-- bonk stars -->
+  <g fill="#ffd23f" stroke="#2b2148" stroke-width="2">
+    <polygon points="196,214 199,222 207,222 201,227 203,235 196,230 189,235 191,227 185,222 193,222"/>
+    <polygon points="282,286 285,294 293,294 287,299 289,307 282,302 275,307 277,299 271,294 279,294"/>
+  </g>
+</svg>
