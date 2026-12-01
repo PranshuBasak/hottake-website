@@ -2,7 +2,7 @@
 
 import { createElement, useEffect, useRef, useState } from "react";
 
-const RUNTIME = "/vendor/ascii-magic/runtime/ascii.js";
+const RUNTIME = "/vendor/ascii-magic/runtime/ascii.js?v=2";
 let runtime: Promise<void> | null = null;
 
 /** Loads the ascii-magic-art runtime (it defines the <ascii-art> element) once, on first need. */
@@ -40,8 +40,8 @@ export type AsciiArtProps = {
 };
 
 /**
- * Thin React wrapper around the `<ascii-art>` custom element from ascii-magic-art (runtime loaded once in
- * the root layout). The element only exists while it is on screen, so offscreen pieces cost nothing, and
+ * Thin React wrapper around the `<ascii-art>` custom element from ascii-magic-art (runtime loaded on demand).
+ * The element only exists while it is on screen, so offscreen pieces cost nothing, and
  * it is drawn as a still frame when the visitor asked for reduced motion.
  */
 export function AsciiArt({ piece, size = 10, speed, look, bg, still, className, style, eager, cover }: AsciiArtProps) {

@@ -1,11 +1,13 @@
 import type { Metadata, Viewport } from "next";
 import { Atkinson_Hyperlegible, Bricolage_Grotesque, JetBrains_Mono } from "next/font/google";
+import { Suspense } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ConsentProvider } from "@/components/site/consent";
 import { Footer } from "@/components/site/footer";
 import { Header } from "@/components/site/header";
 import { HideOnAdmin } from "@/components/site/hide-on-admin";
+import { PageTransition } from "@/components/site/page-transition";
 import { SoundEffects } from "@/components/site/sound-effects";
 import { ServiceWorkerRegister } from "@/components/site/sw-register";
 import { Tracker } from "@/components/site/tracker";
@@ -69,6 +71,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <HideOnAdmin>
               <Footer />
             </HideOnAdmin>
+            <Suspense fallback={null}>
+              <PageTransition />
+            </Suspense>
             <HideOnAdmin>
               <Tracker />
             </HideOnAdmin>

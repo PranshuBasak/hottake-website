@@ -170,6 +170,33 @@
     text-transform: uppercase;
     color: var(--amber);
   }
+
+  .page-fire-transition {
+    background: radial-gradient(ellipse at bottom, #a93a19, transparent 65%), var(--bg-0);
+    animation-name: page-fire-wipe;
+    animation-timing-function: cubic-bezier(0.35, 0, 0.2, 1);
+    animation-fill-mode: both;
+  }
+
+  .page-fire-transition::before {
+    content: "";
+    position: absolute;
+    inset: 30% 0 0;
+    background:
+      radial-gradient(circle, #fff8d825 1px, transparent 1.5px) 0 0 / 6px 6px,
+      linear-gradient(to top, #ffbe40, #e64b17 30%, #6e150d 65%, transparent);
+    clip-path: polygon(0 68%, 7% 41%, 12% 72%, 22% 30%, 30% 57%, 41% 16%, 45% 59%, 53% 44%, 60% 62%, 69% 24%, 75% 67%, 84% 32%, 91% 62%, 100% 45%, 100% 100%, 0 100%);
+  }
+
+  @keyframes page-fire-wipe {
+    0% { clip-path: inset(100% 0 0); opacity: 0.65; }
+    38% { clip-path: inset(0); opacity: 0.93; }
+    100% { clip-path: inset(0 0 100%); opacity: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .page-fire-transition { visibility: hidden; animation-name: none; }
+  }
 }
 
 /* ───────────── docs prose ───────────── */
