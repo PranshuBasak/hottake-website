@@ -150,12 +150,11 @@ export default function CookiesPage() {
       <section id="no-storage">
         <h2>Local storage and what uses no cookies</h2>
         <p>
-          A few small preferences stay in your browser&apos;s local storage and are never sent to us: whether you&apos;ve
-          seen the intro screen (<code>ht_intro_seen</code>), whether interface sounds are on (<code>ht_sound</code>),
-          and the name you last used for a comment (<code>ht_comment_name</code>). Clearing site data removes them.
+          Your browser keeps your interface sound preference (<code>ht_sound</code>) and the name you last used
+          for a comment (<code>ht_comment_name</code>) in local storage. Clearing site data removes these preferences.
         </p>
         <p>
-          The page transitions, ASCII animations, sounds and shader background use no cookies. Fonts are bundled with
+          The ASCII animations, sounds and shader background use no cookies. Fonts are bundled with
           the site, so no font service sets cookies either.
         </p>
       </section>

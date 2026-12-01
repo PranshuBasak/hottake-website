@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 /** Flame-in-a-controller mark + wordmark. */
 export function Logo({ className, withWord = true }: { className?: string; withWord?: boolean }) {
-  // Each copy needs its own gradient id: a gradient inside a hidden copy (the intro) can't paint the others.
+  // Give each instance a gradient that can be used even when another logo is hidden.
   const flame = `ht-flame-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>

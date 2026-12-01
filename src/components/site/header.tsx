@@ -76,7 +76,6 @@ export function Header() {
             href="/api/download"
             data-track="download_click"
             data-track-label="header"
-            data-no-transition
             className="hidden h-10 items-center gap-2 rounded-full bg-ember px-4 text-sm font-semibold text-[#1a120d] transition-[transform,background] hover:bg-amber active:scale-[0.97] sm:inline-flex"
           >
             <Download className="size-4" aria-hidden /> Get HotTake

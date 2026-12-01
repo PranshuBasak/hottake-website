@@ -6,7 +6,7 @@ const RUNTIME = "/vendor/ascii-magic/runtime/ascii.js";
 let runtime: Promise<void> | null = null;
 
 /** Loads the ascii-magic-art runtime (it defines the <ascii-art> element) once, on first need. */
-export function ensureAsciiRuntime(): Promise<void> {
+function ensureAsciiRuntime(): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
   if (!runtime) {
     runtime = new Promise<void>((resolve) => {

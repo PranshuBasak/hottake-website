@@ -1,16 +1,24 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { Search, X } from "lucide-react";
 import { CommandPalette, type CommandItem } from "@/components/interior/command-palette";
 import { docsPages } from "@/lib/docs";
-import { cn } from "@/lib/utils";
 
-/** Ctrl/⌘ K (or /) opens a command palette over every docs heading. */
-export function DocsSearch({ compact = false }: { compact?: boolean }) {
+function isOutside(event: PointerEvent<HTMLDialogElement>) {
+  const { left, right, top, bottom } = event.currentTarget.getBoundingClientRect();
+  return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+}
+
+/** Ctrl/⌘ K opens search. The search button also accepts / when focused. */
+export function DocsSearch() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const pressedBackdrop = useRef(false);
+  const close = () => dialog.current?.close();
 
   const items = useMemo<CommandItem[]>(
     () =>
@@ -23,20 +31,19 @@ export function DocsSearch({ compact = false }: { compact?: boolean }) {
     [],
   );
 
-  // The palette animates in, so its own autofocus can fire before the input is focusable: focus it once open.
   useEffect(() => {
-    if (!open) return;
-    const t = [0, 60, 180].map((ms) => setTimeout(() => document.querySelector<HTMLInputElement>("[data-docs-search] input")?.focus(), ms));
-    return () => t.forEach(clearTimeout);
+    const el = dialog.current;
+    if (open && el && !el.open) el.showModal();
   }, [open]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const typing = e.target instanceof HTMLElement && /input|textarea|select/i.test(e.target.tagName);
-      if ((e.key === "k" && (e.metaKey || e.ctrlKey)) || (e.key === "/" && !typing)) {
-        e.preventDefault();
-        setOpen(true);
-      }
+      if (e.defaultPrevented || e.isComposing || e.repeat || e.altKey) return;
+      const command = e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey) && !e.shiftKey;
+      const slash = e.key === "/" && !e.metaKey && !e.ctrlKey && e.target === trigger.current;
+      if (!command && !slash) return;
+      e.preventDefault();
+      setOpen(true);
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
@@ -45,43 +52,61 @@ export function DocsSearch({ compact = false }: { compact?: boolean }) {
   return (
     <>
       <button
+        ref={trigger}
         type="button"
-        onClick={() => setOpen(true)}
-        className={cn(
-          "flex h-10 items-center gap-2 rounded-xl border border-border bg-bg-1 px-3 text-sm text-muted-foreground transition-colors hover:border-white/25 hover:text-foreground",
-          compact ? "w-10 justify-center px-0" : "w-full",
-        )}
+        onClick={(event) => {
+          event.currentTarget.focus();
+          setOpen(true);
+        }}
+        className="flex h-10 w-10 items-center justify-center gap-2 rounded-xl border border-border bg-bg-1 text-sm text-muted-foreground transition-colors hover:border-white/25 hover:text-foreground lg:w-full lg:px-3"
         aria-label="Search the docs"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Control+K Meta+K /"
       >
         <Search className="size-4 shrink-0" aria-hidden />
-        {!compact && (
-          <>
-            <span className="flex-1 text-left">Search docs</span>
-            <kbd className="rounded-md border border-border px-1.5 font-mono text-[11px]">Ctrl K</kbd>
-          </>
-        )}
+        <span className="hidden flex-1 text-left lg:inline">Search docs</span>
+        <kbd className="hidden rounded-md border border-border px-1.5 font-mono text-[11px] lg:inline">Ctrl K</kbd>
       </button>
-      {open && (
-        <div className="fixed inset-0 z-[90] flex items-start justify-center bg-black/60 px-4 pt-[12vh] backdrop-blur-sm" onClick={() => setOpen(false)}>
-          <div data-docs-search className="w-full max-w-xl" onClick={(e) => e.stopPropagation()}>
+      <dialog
+        ref={dialog}
+        aria-label="Search the docs"
+        closedby="any"
+        onClose={() => setOpen(false)}
+        onPointerDown={(event) => {
+          if (!("closedBy" in HTMLDialogElement.prototype)) pressedBackdrop.current = isOutside(event);
+        }}
+        onPointerUp={(event) => {
+          if (pressedBackdrop.current && isOutside(event)) close();
+          pressedBackdrop.current = false;
+        }}
+        className="fixed inset-x-0 top-[8dvh] mx-auto max-h-[84dvh] w-[calc(100%-2rem)] max-w-xl overflow-auto rounded-2xl bg-bg-1 p-0 text-foreground shadow-2xl backdrop:bg-black/65"
+      >
+        {open && (
+          <div className="flex flex-col">
             <CommandPalette
               items={items}
-              open
-              autoFocus
               label="Search the docs"
               placeholder="Search architecture, SDK, building…"
               emptyLabel="Nothing matches. Try another word."
               maxRows={8}
-              onDismiss={() => setOpen(false)}
+              autoFocus
               onSelect={(item) => {
-                setOpen(false);
+                close();
                 const [slug, hash] = item.id.split("#");
                 router.push(`${slug === "index" ? "/docs" : `/docs/${slug}`}${hash ? `#${hash}` : ""}`);
               }}
             />
+            <form method="dialog" className="self-end">
+              <button
+                type="submit"
+                className="m-2 inline-flex min-h-9 items-center gap-2 rounded-md px-3 text-sm text-muted-foreground hover:bg-bg-3 hover:text-foreground"
+              >
+                <X className="size-4" aria-hidden /> Close
+              </button>
+            </form>
           </div>
-        </div>
-      )}
+        )}
+      </dialog>
     </>
   );
 }

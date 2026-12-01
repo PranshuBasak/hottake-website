@@ -12,6 +12,9 @@ import { controlsLabel, getGame, getGames, playersLabel } from "@/lib/games";
 import { JsonLd, breadcrumbLd, gameLd } from "@/lib/seo";
 import { gameSocialImage } from "@/lib/social-image";
 
+// Known games are prerendered. Resolve unknown IDs before sending the response so they can return a 404.
+export const instant = false;
+
 /** Cuts at a word boundary so search snippets never end mid-word. */
 const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, s.lastIndexOf(" ", n - 1))}…`);
 
@@ -99,7 +102,7 @@ export default async function GamePage({ params }: PageProps<"/games/[id]">) {
               </dl>
             </div>
             <div className="relative aspect-[16/9] overflow-hidden rounded-3xl border border-border shadow-[0_40px_100px_-40px_#ff6b4f99]">
-              <Image src={g.cover} alt={`${g.name} cover art`} fill priority unoptimized className="object-cover" />
+              <Image src={g.cover} alt={`${g.name} cover art`} fill loading="eager" fetchPriority="high" className="object-cover" />
             </div>
           </div>
         </div>
@@ -131,7 +134,6 @@ export default async function GamePage({ params }: PageProps<"/games/[id]">) {
               href="/api/download"
               data-track="download_click"
               data-track-label={`game:${g.id}`}
-              data-no-transition
               className="mt-5 flex h-12 items-center justify-center gap-2 rounded-full bg-ember font-semibold text-[#1a120d] transition-colors hover:bg-amber"
             >
               <Download className="size-4" aria-hidden /> Download HotTake

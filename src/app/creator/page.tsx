@@ -58,7 +58,7 @@ export default function CreatorPage() {
           </div>
           <div className="relative mx-auto size-64 overflow-hidden rounded-full border border-amber/30 bg-bg-1 shadow-[0_40px_100px_-30px_#ff6b4f] sm:size-80">
             {creator.photo ? (
-              <Image src={creator.photo} alt={creator.name} fill sizes="320px" className="object-cover" priority />
+              <Image src={creator.photo} alt={creator.name} fill sizes="320px" loading="eager" fetchPriority="high" className="object-cover" />
             ) : (
               <AsciiArt cover piece="lcd-handheld-game" size={9} className="absolute inset-0 overflow-hidden h-full w-full" />
             )}

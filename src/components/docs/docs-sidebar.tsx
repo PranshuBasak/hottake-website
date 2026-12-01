@@ -47,33 +47,23 @@ function NavList({ nav, onNavigate }: { nav: Nav; onNavigate?: () => void }) {
 export function DocsSidebar({ nav }: { nav: Nav }) {
   const [open, setOpen] = useState(false);
   return (
-    <>
-      {/* desktop */}
-      <aside className="hidden lg:block">
-        <div className="sticky top-24 max-h-[calc(100vh-7rem)] space-y-6 overflow-y-auto pr-2 pb-10 [scrollbar-width:thin]">
-          <DocsSearch />
-          <NavList nav={nav} />
-        </div>
-      </aside>
-      {/* mobile */}
-      <div className="lg:hidden">
-        <div className="flex gap-2">
+    <aside>
+      <div className="lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:pr-2 lg:pb-10 lg:[scrollbar-width:thin]">
+        <div className="flex gap-2 lg:block">
           <button
             type="button"
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
-            className="flex h-10 flex-1 items-center justify-between rounded-xl border border-border bg-bg-1 px-4 text-sm font-semibold"
+            className="flex h-10 flex-1 items-center justify-between rounded-xl border border-border bg-bg-1 px-4 text-sm font-semibold lg:hidden"
           >
             Docs menu <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden />
           </button>
-          <DocsSearch compact />
+          <DocsSearch />
         </div>
-        {open && (
-          <div className="mt-3 rounded-2xl border border-border bg-bg-1 p-5">
-            <NavList nav={nav} onNavigate={() => setOpen(false)} />
-          </div>
-        )}
+        <div className={cn("mt-3 rounded-2xl border border-border bg-bg-1 p-5 lg:mt-6 lg:block lg:border-0 lg:bg-transparent lg:p-0", !open && "hidden")}>
+          <NavList nav={nav} onNavigate={() => setOpen(false)} />
+        </div>
       </div>
-    </>
+    </aside>
   );
 }

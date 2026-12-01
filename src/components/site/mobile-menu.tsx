@@ -29,7 +29,6 @@ export default function MobileMenu({ open, onOpenChange }: { open: boolean; onOp
             href="/api/download"
             data-track="download_click"
             data-track-label="mobile-menu"
-            data-no-transition
             className="mt-6 flex h-12 items-center justify-center gap-2 rounded-full bg-ember font-semibold text-[#1a120d]"
           >
             <Download className="size-4" aria-hidden /> Download for Windows

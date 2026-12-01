@@ -23,7 +23,7 @@ async function Games({ searchParams }: Pick<PageProps<"/admin/games">, "searchPa
   const { f, bar } = await adminFilters(searchParams, ["country"]);
   const r = await loadGames(f);
   if (!r.ok) return <div className="space-y-6">{bar}<ErrorNote message={r.error} /></div>;
-  const rows = [...r.data].sort((a, b) => b.up + b.down - (a.up + a.down) || b.comments - a.comments || a.name.localeCompare(b.name));
+  const rows = r.data.toSorted((a, b) => b.up + b.down - (a.up + a.down) || b.comments - a.comments || a.name.localeCompare(b.name));
   const up = rows.reduce((n, g) => n + g.up, 0);
   const down = rows.reduce((n, g) => n + g.down, 0);
   const comments = rows.reduce((n, g) => n + g.comments, 0);

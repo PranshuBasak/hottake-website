@@ -277,7 +277,8 @@ var HL = (() => {
     return out;
   }
   function hull(input) {
-    const pts = input.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    const compare = (a, b) => a[0] - b[0] || a[1] - b[1];
+    const pts = typeof input.toSorted === "function" ? input.toSorted(compare) : input.slice().sort(compare);
     const x = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
     const lo = [], up = [];
     for (const p of pts) {

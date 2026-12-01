@@ -4,6 +4,9 @@ import { notFound } from "next/navigation";
 import { DocArticle } from "@/components/docs/doc-article";
 import { docPage, docsPages } from "@/lib/docs";
 
+// Known articles are prerendered. Resolve unknown slugs before sending the response so they can return a 404.
+export const instant = false;
+
 export function generateStaticParams() {
   return docsPages()
     .filter((p) => p.slug !== "index")

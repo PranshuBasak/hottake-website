@@ -1,7 +1,7 @@
 import type { MDXComponents } from "mdx/types";
 import Link from "next/link";
 
-/** Global MDX components: internal links use next/link (so page transitions work), external ones open safely. */
+/** Global MDX components with client-side navigation for internal links. */
 const components: MDXComponents = {
   a: ({ href = "", children, ...rest }) =>
     href.startsWith("/") || href.startsWith("#") ? (

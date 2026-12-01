@@ -49,7 +49,6 @@ export default async function DownloadPage() {
                 href="/api/download"
                 data-track="download_click"
                 data-track-label="download-page"
-                data-no-transition
                 className="inline-flex h-16 items-center gap-3 rounded-full bg-ember px-8 text-lg font-bold text-[#1a120d] shadow-[0_10px_40px_-10px_#ff6b4f] transition-[transform,background] hover:-translate-y-0.5 hover:bg-amber active:scale-[0.98]"
               >
                 <Download className="size-5" aria-hidden /> Download for Windows

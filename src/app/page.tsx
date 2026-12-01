@@ -10,7 +10,7 @@ export default function HomePage() {
   const games = getGames().map(({ id, name, cover, thumb, players }) => ({ id, name, cover, thumb, players }));
   // Lead the laptop mock-up with the most colourful covers.
   const featured = ["coin-clash", "bombermoji", "sushi-paws", "night-siege", "tangle", "star-convoy", "putt-panic", "paint-the-plaza"];
-  const covers = featured.map((id) => games.find((g) => g.id === id)!).filter(Boolean).map(({ id, name, cover }) => ({ id, name, cover }));
+  const covers = featured.map((id) => games.find((g) => g.id === id)!).filter(Boolean).map(({ id, cover }) => ({ id, cover }));
   return (
     <>
       <Hero covers={covers} />

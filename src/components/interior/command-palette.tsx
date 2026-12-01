@@ -128,6 +128,7 @@ export function useCommandPalette({
   };
 
   const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       move(1);
@@ -143,9 +144,9 @@ export function useCommandPalette({
     } else if (event.key === "Enter") {
       event.preventDefault();
       run();
-    } else if (event.key === "Escape") {
+    } else if (event.key === "Escape" && dismiss.current) {
       event.preventDefault();
-      dismiss.current?.();
+      dismiss.current();
     }
   };
 
@@ -265,6 +266,7 @@ export function CommandPalette({
           aria-controls={`${uid}-list`}
           aria-autocomplete="list"
           aria-activedescendant={activeId ? `${uid}-${activeId}` : undefined}
+          autoFocus={autoFocus}
           autoComplete="off"
           spellCheck={false}
           value={query}
@@ -283,6 +285,7 @@ export function CommandPalette({
           id={`${uid}-list`}
           // eslint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role
           role="listbox"
+          tabIndex={-1}
           aria-label={label}
           onMouseDown={(e) => e.preventDefault()}
           className="absolute inset-0 flex flex-col gap-[2px] overflow-y-auto overscroll-contain p-[5px] [scrollbar-gutter:stable]"

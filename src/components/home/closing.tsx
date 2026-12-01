@@ -84,7 +84,6 @@ export function FinalCta() {
               href="/api/download"
               data-track="download_click"
               data-track-label="final-cta"
-              data-no-transition
               className="inline-flex h-14 items-center gap-3 rounded-full bg-foreground px-8 text-base font-bold text-[#1a120d] transition-transform hover:-translate-y-0.5 active:scale-[0.98]"
             >
               <Download className="size-5" aria-hidden /> Download HotTake

@@ -13,40 +13,57 @@ export type ShaderVariant = "hero" | "ember" | "dusk";
  * and its three.js bundle never compete with first paint. One shared flag for every ShaderBg on the page.
  */
 let idle = false;
+let waitingForIdle = false;
+let removeInputListeners: (() => void) | undefined;
 const idleListeners = new Set<() => void>();
 function subscribeIdle(fn: () => void) {
   idleListeners.add(fn);
-  if (!idle && idleListeners.size === 1) {
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  const desktop = matchMedia("(min-width: 768px) and (pointer: fine)");
+  motion.addEventListener("change", fn);
+  desktop.addEventListener("change", fn);
+  if (!idle && !waitingForIdle && !removeInputListeners) {
     const go = () => {
       idle = true;
       idleListeners.forEach((l) => l());
     };
     const events = ["pointermove", "scroll", "touchstart", "keydown"] as const;
     const first = () => {
-      events.forEach((e) => removeEventListener(e, first));
-      ("requestIdleCallback" in window ? requestIdleCallback : setTimeout)(go);
+      removeInputListeners?.();
+      waitingForIdle = true;
+      if ("requestIdleCallback" in window) window.requestIdleCallback(go, { timeout: 1500 });
+      else setTimeout(go, 0);
     };
     events.forEach((e) => addEventListener(e, first, { once: true, passive: true }));
+    removeInputListeners = () => {
+      events.forEach((e) => removeEventListener(e, first));
+      removeInputListeners = undefined;
+    };
   }
-  return () => idleListeners.delete(fn);
+  return () => {
+    idleListeners.delete(fn);
+    motion.removeEventListener("change", fn);
+    desktop.removeEventListener("change", fn);
+    if (!idleListeners.size) removeInputListeners?.();
+  };
 }
 
-/** Desktop-class device, WebGL2 present, motion allowed, not on data-saver. Evaluated once per page load. */
-let cachedLive: boolean | null = null;
+/** Probe WebGL only after the device and preference checks pass. */
+let hasWebGL: boolean | undefined;
 function canAnimate(): boolean {
   if (!idle) return false;
-  if (cachedLive !== null) return cachedLive;
   const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const desktop = window.matchMedia("(min-width: 768px) and (pointer: fine)").matches && (navigator.hardwareConcurrency ?? 4) >= 4;
   const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  let gl = false;
-  try {
-    gl = !!document.createElement("canvas").getContext("webgl2");
-  } catch {
-    gl = false;
+  if (!desktop || reduce || conn?.saveData) return false;
+  if (hasWebGL === undefined) {
+    try {
+      hasWebGL = !!document.createElement("canvas").getContext("webgl2");
+    } catch {
+      hasWebGL = false;
+    }
   }
-  cachedLive = desktop && !reduce && !conn?.saveData && gl;
-  return cachedLive;
+  return hasWebGL;
 }
 
 /**

@@ -1,65 +1,78 @@
 /* HotTake website service worker.
- * - Pages: network first, fall back to the last cached copy, then to /offline.
+ * - Public pages: network first, fall back to the last cached copy, then to /offline.
  * - Static assets (Next chunks, fonts, covers, icons, ASCII runtime): stale-while-revalidate.
- * - Never touches /api/*, the private /admin area or cross-origin requests (analytics, downloads and Supabase stay live).
+ * - API, admin, unsubscribe, and cross-origin requests always use the network.
  */
-const VERSION = "ht-v2";
+const VERSION = "ht-v3";
 const PAGES = `${VERSION}-pages`;
 const ASSETS = `${VERSION}-assets`;
-const PRECACHE = ["/offline", "/icons/icon-192.png", "/icons/icon-512.png", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(PAGES).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    Promise.all([
+      caches.open(PAGES).then((cache) => cache.add("/offline")),
+      caches.open(ASSETS).then((cache) => cache.addAll(["/icons/icon-192.png", "/icons/icon-512.png", "/icon.svg"])),
+    ]).then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => !k.startsWith(VERSION)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys
+        .filter((key) => /^ht-v\d+-(pages|assets)$/.test(key) && key !== PAGES && key !== ASSETS)
+        .map((key) => caches.delete(key))))
       .then(() => self.clients.claim()),
   );
 });
 
 const isAsset = (url) =>
   url.pathname.startsWith("/_next/static/") ||
-  url.pathname.startsWith("/games/") && /\.(svg|png)$/.test(url.pathname) ||
+  url.pathname.startsWith("/games/") && /\.(svg|png|webp)$/.test(url.pathname) ||
   url.pathname.startsWith("/icons/") ||
+  url.pathname === "/icon.svg" ||
   url.pathname.startsWith("/vendor/");
+
+function fetchAndCache(event, cacheName, accepts) {
+  const request = event.request;
+  const fetched = fetch(request).then((response) => {
+    const restricted = /(?:^|,)\s*(?:private|no-store)\b/i.test(response.headers.get("cache-control") || "");
+    const copy = response.status === 200 && !response.redirected && !restricted && accepts(response)
+      ? response.clone()
+      : null;
+    return { response, copy };
+  });
+  event.waitUntil(fetched.then(async ({ copy }) => {
+    if (copy) await (await caches.open(cacheName)).put(request, copy);
+  }).catch(() => {
+    // The response is still usable if the cache write fails or storage is full.
+  }));
+  return fetched.then(({ response }) => response);
+}
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/") || url.pathname.startsWith("/admin")) return;
+  if (url.origin !== self.location.origin || /^\/(api|admin|unsubscribe)(\/|$)/i.test(url.pathname)) return;
 
   if (req.mode === "navigate") {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(PAGES).then((c) => c.put(req, copy));
-          }
-          return res;
-        })
-        .catch(async () => (await caches.match(req)) || (await caches.match("/offline"))),
+    if (url.search) return;
+    const network = fetchAndCache(event, PAGES, (res) =>
+      res.headers.get("content-type")?.toLowerCase().startsWith("text/html"),
     );
+    event.respondWith(network.catch(async () => {
+      const cache = await caches.open(PAGES);
+      return (await cache.match(req)) || (await cache.match("/offline")) || Response.error();
+    }));
     return;
   }
 
   if (isAsset(url)) {
+    const network = fetchAndCache(event, ASSETS, () => true).catch(() => Response.error());
     event.respondWith(
-      caches.open(ASSETS).then(async (cache) => {
-        const cached = await cache.match(req);
-        const network = fetch(req)
-          .then((res) => {
-            if (res.ok) cache.put(req, res.clone());
-            return res;
-          })
-          .catch(() => cached);
-        return cached || network;
-      }),
+      caches.match(req, { cacheName: ASSETS }).catch(() => undefined).then((cached) => cached || network),
     );
   }
 });

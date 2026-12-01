@@ -4,7 +4,7 @@
  * Tiny synthesized interface sounds (Web Audio, no files). They only play after a user gesture,
  * never on load. Muted state is remembered; people who ask for reduced motion start muted.
  */
-export type SoundKind = "click" | "hover" | "vote-up" | "vote-down" | "post" | "error" | "intro";
+export type SoundKind = "click" | "hover" | "vote-up" | "vote-down" | "post" | "error";
 
 const KEY = "ht_sound";
 const listeners = new Set<() => void>();
@@ -50,12 +50,6 @@ const RECIPES: Record<SoundKind, Note[]> = {
     { f: 784, t: 0.16, d: 0.16, type: "square", g: 0.06 },
   ],
   error: [{ f: 220, t: 0, d: 0.18, type: "sawtooth", g: 0.06, slide: 160 }],
-  intro: [
-    { f: 392, t: 0, d: 0.1, type: "square", g: 0.05 },
-    { f: 523, t: 0.1, d: 0.1, type: "square", g: 0.05 },
-    { f: 659, t: 0.2, d: 0.1, type: "square", g: 0.05 },
-    { f: 1047, t: 0.3, d: 0.28, type: "triangle", g: 0.08 },
-  ],
 };
 
 export function playSound(kind: SoundKind) {

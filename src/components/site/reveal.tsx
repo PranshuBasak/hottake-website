@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 registerGsap();
 
 /**
- * Fades and lifts its `[data-reveal]` descendants (or its direct children) in as they scroll into view.
+ * Lifts its `[data-reveal]` descendants (or its direct children) as they scroll into view.
  */
 export function Reveal({
   children,
@@ -30,7 +30,6 @@ export function Reveal({
       const targets = marked.length ? Array.from(marked) : Array.from(ref.current.children);
       gsap.from(targets, {
         y,
-        autoAlpha: 0,
         duration: 1,
         stagger,
         ease: "expo.out",
@@ -65,13 +64,11 @@ export function SplitHeading({
     () => {
       if (!ref.current) return;
       if (!shouldAnimate()) return;
-      // Above the fold (onScroll false) the heading is usually the LCP element: keep it painted and only slide/brighten.
-      const split = onScroll
-        ? SplitText.create(ref.current, { type: "words,lines", mask: "lines", linesClass: "pb-[0.12em] -mb-[0.12em]" })
-        : SplitText.create(ref.current, { type: "words" });
+      const split = SplitText.create(ref.current, { type: "words" });
       keepGradientWords(split.words);
       gsap.from(split.words, {
-        ...(onScroll ? { yPercent: 110, rotate: 4 } : { y: "0.3em", rotate: 2, color: "#5a4a40" }),
+        y: "0.3em",
+        rotate: 2,
         duration: 1.1,
         stagger: 0.045,
         delay,

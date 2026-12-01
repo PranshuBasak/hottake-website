@@ -5,7 +5,7 @@ import Image from "next/image";
 import { useRef } from "react";
 import { ArrowRight, Download } from "lucide-react";
 import { ShaderBg } from "@/components/site/shader-bg";
-import { gsap, keepGradientWords, registerGsap, shouldAnimate, SplitText, useGSAP } from "@/lib/motion";
+import { gsap, registerGsap, shouldAnimate, useGSAP } from "@/lib/motion";
 import type { Game } from "@/lib/games";
 import { PhonePad } from "./phone-pad";
 import { gameCount } from "@/lib/site";
@@ -14,31 +14,18 @@ registerGsap();
 
 const SEATS = ["#ff5d73", "#3ec1ff", "#ffd23f", "#7ee081"];
 
-export function Hero({ covers }: { covers: Pick<Game, "id" | "name" | "cover">[] }) {
+export function Hero({ covers }: { covers: Pick<Game, "id" | "cover">[] }) {
   const root = useRef<HTMLElement>(null);
 
   useGSAP(
     () => {
       if (!shouldAnimate()) return;
       const q = gsap.utils.selector(root);
-      // No mask: the headline is the LCP element, so its words stay painted from the first frame and only slide and brighten.
-      const split = SplitText.create(q("[data-hero-title]")[0], { type: "words" });
-      keepGradientWords(split.words);
-      const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
-      tl.from(split.words, { y: "0.32em", rotate: 2, color: "#5a4a40", duration: 1.1, stagger: 0.05 }, 0)
-        .from(q("[data-hero-eyebrow]"), { y: 20, autoAlpha: 0, duration: 0.8 }, 0)
-        .from(q("[data-hero-copy]"), { y: 24, autoAlpha: 0, duration: 1 }, "-=0.9")
-        .from(q("[data-hero-cta]"), { y: 20, autoAlpha: 0, duration: 0.9, clearProps: "transform" }, "-=0.8")
-        .from(q("[data-hero-stat]"), { y: 16, autoAlpha: 0, stagger: 0.06, duration: 0.8 }, "-=0.7")
+      // Keep the headline and links readable from the first paint.
+      gsap.timeline({ defaults: { ease: "expo.out" } })
         .from(q("[data-laptop]"), { y: 80, rotateX: 18, autoAlpha: 0, duration: 1.6 }, 0.3)
         .from(q("[data-cover]"), { scale: 0.6, autoAlpha: 0, stagger: { each: 0.04, from: "random" }, duration: 0.9 }, 0.9)
         .from(q("[data-phone]"), { y: 160, rotate: (i) => [-18, 14, -10, 16][i] ?? 0, autoAlpha: 0, stagger: 0.12, duration: 1.4, ease: "back.out(1.4)" }, 1.0);
-
-      // Idle float on the phones (desktop only: it's decoration, not worth a phone's battery).
-      const desktop = matchMedia("(min-width: 1024px) and (pointer: fine)").matches;
-      if (desktop) q("[data-phone]").forEach((el, i) => {
-        gsap.to(el, { y: "+=10", duration: 2.4 + i * 0.3, repeat: -1, yoyo: true, ease: "sine.inOut", delay: 2.4 + i * 0.2 });
-      });
 
       // Pointer parallax on the device stage.
       const stage = q("[data-stage]")[0] as HTMLElement | undefined;
@@ -54,12 +41,8 @@ export function Hero({ covers }: { covers: Pick<Game, "id" | "name" | "cover">[]
           });
         };
         addEventListener("pointermove", onMove);
-        return () => {
-          removeEventListener("pointermove", onMove);
-          split.revert();
-        };
+        return () => removeEventListener("pointermove", onMove);
       }
-      return () => split.revert();
     },
     { scope: root },
   );
@@ -69,25 +52,23 @@ export function Hero({ covers }: { covers: Pick<Game, "id" | "name" | "cover">[]
       <ShaderBg variant="hero" />
       <div className="container-site relative grid items-center gap-14 lg:grid-cols-[1.05fr_1fr]">
         <div>
-          <p data-hero-eyebrow className="eyebrow mb-5 inline-flex items-center gap-2 rounded-full border border-amber/25 bg-bg-0/40 px-3 py-1.5 backdrop-blur">
-            <span className="size-1.5 animate-pulse rounded-full bg-ok" /> Party-game console · Windows · Free
+          <p className="eyebrow mb-5 inline-flex items-center gap-2 rounded-full border border-amber/25 bg-bg-0/40 px-3 py-1.5 backdrop-blur">
+            <span className="size-1.5 rounded-full bg-ok" /> Party-game console · Windows · Free
           </p>
           <h1
-            data-hero-title
             className="text-[clamp(2.6rem,7vw,5.6rem)] leading-[0.95] font-extrabold tracking-[-0.035em]"
           >
             Your laptop is the console. <span className="text-gradient-ember">Every phone</span> is a controller.
           </h1>
-          <p data-hero-copy className="mt-6 max-w-xl text-lg text-muted-foreground sm:text-xl">
+          <p className="mt-6 max-w-xl text-lg text-muted-foreground sm:text-xl">
             HotTake turns game night into a scan-and-play party. Friends point their camera at a QR code and they&apos;re in.
             No app, no account, no cloud server. {gameCount} games for up to 8 players, built in.
           </p>
-          <div data-hero-cta className="mt-9 flex flex-wrap items-center gap-3">
+          <div className="mt-9 flex flex-wrap items-center gap-3">
             <a
               href="/api/download"
               data-track="download_click"
               data-track-label="hero"
-              data-no-transition
               className="group inline-flex h-14 items-center gap-3 rounded-full bg-ember px-7 text-base font-bold text-[#1a120d] shadow-[0_10px_40px_-10px_#ff6b4f] transition-[transform,background,box-shadow] hover:-translate-y-0.5 hover:bg-amber hover:shadow-[0_16px_50px_-10px_#ffa94d] active:translate-y-0 active:scale-[0.98]"
             >
               <Download className="size-5" aria-hidden />
@@ -108,7 +89,7 @@ export function Hero({ covers }: { covers: Pick<Game, "id" | "name" | "cover">[]
               ["1–8", "players at once"],
               ["0", "apps to install"],
             ].map(([n, label]) => (
-              <div key={label} data-hero-stat>
+              <div key={label}>
                 <dt className="sr-only">{label}</dt>
                 <dd className="font-heading text-4xl font-extrabold">{n}</dd>
                 <dd className="mt-1 text-sm text-muted-foreground">{label}</dd>
@@ -131,7 +112,7 @@ export function Hero({ covers }: { covers: Pick<Game, "id" | "name" | "cover">[]
                     <div className="mt-[4%] grid flex-1 grid-cols-4 gap-[3%]">
                       {covers.slice(0, 8).map((c) => (
                         <div key={c.id} data-cover className="relative overflow-hidden rounded-md bg-bg-3 ring-1 ring-white/5">
-                          <Image src={c.cover} alt="" fill unoptimized loading="eager" className="object-cover" />
+                          <Image src={c.cover} alt="" fill fetchPriority="low" className="object-cover" />
                         </div>
                       ))}
                     </div>
