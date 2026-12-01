@@ -154,6 +154,7 @@ export function CopyButton({
     <motion.button
       type="button"
       disabled={disabled}
+      tabIndex={disabled ? -1 : 0}
       aria-label={label}
       onClick={() => {
         void copy(value);

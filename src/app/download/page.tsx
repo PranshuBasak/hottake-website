@@ -25,6 +25,7 @@ export default async function DownloadPage() {
   const version = release?.version ?? fallbackRelease.version;
   const fileName = release?.file_name ?? fallbackRelease.file_name;
   const size = release ? formatBytes(release.size_bytes) : fallbackRelease.size_label;
+  const notes = release?.notes?.trim();
 
   return (
     <>
@@ -38,7 +39,7 @@ export default async function DownloadPage() {
               Download HotTake.
             </SplitHeading>
             <p className="mt-5 max-w-xl text-lg text-muted-foreground">
-              One installer, {gameCount} games inside. Phones need nothing: they join through the browser.
+              Get {gameCount} built-in games and a Tournament mode that plays them in rounds. Phones join through the browser.
             </p>
             <Suspense fallback={null}>
               <UnavailableNotice />
@@ -95,6 +96,12 @@ export default async function DownloadPage() {
         </Reveal>
 
         <Reveal className="space-y-5">
+          {notes && (
+            <div className="rounded-3xl border border-border bg-bg-1 p-6">
+              <h2 className="text-lg font-bold">What’s new in v{version}</h2>
+              <p className="mt-2 whitespace-pre-line text-sm text-muted-foreground">{notes}</p>
+            </div>
+          )}
           <div className="rounded-3xl border border-border bg-bg-1 p-6">
             <h2 className="text-lg font-bold">System requirements</h2>
             <ul className="mt-4 space-y-3 text-sm">
