@@ -29,8 +29,6 @@ class AsciiArt extends HTMLElement {
   attributeChangedCallback() { if (this.isConnected) this.start(); }
   async start() {
     this.stop?.();
-    const attempt = Symbol();
-    this.attempt = attempt;
     const slug = (this.getAttribute("piece") || "").replace(/[^a-z0-9-]/g, "");
     if (!slug) return;
     if (!this.pre) {
@@ -46,7 +44,6 @@ class AsciiArt extends HTMLElement {
     this.setAttribute("role", "img");
     try {
       const mod = await import(`${BASE}pieces/${slug}.js`);
-      if (!this.isConnected || this.attempt !== attempt) return;
       if (!this.getAttribute("aria-label")) this.setAttribute("aria-label", mod.meta.name + ", animated ASCII art");
       // a piece's own settings come straight from attributes of the same name (repo="..." stars="...")
       const P = mod.meta.params || {}, values = {};
@@ -66,7 +63,6 @@ class AsciiArt extends HTMLElement {
         },
       });
     } catch (e) {
-      if (!this.isConnected || this.attempt !== attempt) return;
       this.pre.textContent = `ascii-art: no piece "${slug}"`;
     }
   }

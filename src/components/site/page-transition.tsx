@@ -2,7 +2,8 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { AsciiArt } from "./ascii-art";
+import * as pixelFire from "../../../public/vendor/ascii-magic/pieces/pixel-fire.js";
+import { play } from "../../../public/vendor/ascii-magic/runtime/player.js";
 
 const DURATION = 640;
 const LABELS: Record<string, string> = {
@@ -21,6 +22,25 @@ function pageLabel(pathname: string) {
   if (LABELS[pathname]) return LABELS[pathname];
   if (pathname.startsWith("/games/")) return pathname.slice(7).replaceAll("-", " ");
   if (pathname.startsWith("/docs/")) return `Docs · ${pathname.slice(6).replaceAll("-", " ")}`;
+}
+
+function TransitionFire() {
+  const art = useRef<HTMLPreElement>(null);
+
+  useEffect(() => {
+    if (!art.current) return;
+    try {
+      return play(art.current, pixelFire, { speed: 1.6, maxFps: 24 });
+    } catch {
+      // The background still works if a browser disables canvas rendering.
+    }
+  }, []);
+
+  return (
+    <div className="page-fire-art absolute inset-0 opacity-75">
+      <pre ref={art} className="text-[14px]" />
+    </div>
+  );
 }
 
 export function PageTransition() {
@@ -56,7 +76,7 @@ export function PageTransition() {
         if (event.target === event.currentTarget) setActivePath(null);
       }}
     >
-      <AsciiArt eager cover piece="pixel-fire" size={14} speed={1.6} className="absolute inset-0 overflow-hidden opacity-75" />
+      <TransitionFire />
       <div className="relative mx-4 rounded-3xl border border-white/15 bg-bg-0/85 px-7 py-4 text-center shadow-2xl sm:px-12 sm:py-6">
         <p className="eyebrow mb-1">Now entering</p>
         <p className="font-mono text-2xl font-bold tracking-[0.16em] text-foreground uppercase sm:text-4xl">

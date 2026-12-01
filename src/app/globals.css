@@ -188,6 +188,13 @@
     clip-path: polygon(0 68%, 7% 41%, 12% 72%, 22% 30%, 30% 57%, 41% 16%, 45% 59%, 53% 44%, 60% 62%, 69% 24%, 75% 67%, 84% 32%, 91% 62%, 100% 45%, 100% 100%, 0 100%);
   }
 
+  .page-fire-art canvas {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover;
+    object-position: center bottom;
+  }
+
   @keyframes page-fire-wipe {
     0% { clip-path: inset(100% 0 0); opacity: 0.65; }
     38% { clip-path: inset(0); opacity: 0.93; }
