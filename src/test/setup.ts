@@ -16,6 +16,17 @@ if (typeof window !== "undefined") {
   Element.prototype.getClientRects = () => [] as unknown as DOMRectList;
   document.elementFromPoint = () => null;
   document.elementsFromPoint = () => [];
+  // jsdom has no matchMedia; GSAP and our motion helpers query it at import time.
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent: () => false,
+  })) as typeof window.matchMedia;
   globalThis.ResizeObserver ??= class {
     observe() {}
     unobserve() {}

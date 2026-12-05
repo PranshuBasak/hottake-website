@@ -11,6 +11,7 @@ import { PageTransition } from "@/components/site/page-transition";
 import { SoundEffects } from "@/components/site/sound-effects";
 import { ServiceWorkerRegister } from "@/components/site/sw-register";
 import { Tracker } from "@/components/site/tracker";
+import { VercelAnalytics } from "@/components/site/vercel-analytics";
 import { JsonLd, organizationLd, softwareLd, websiteLd } from "@/lib/seo";
 import { share } from "@/lib/share";
 import { site } from "@/lib/site";
@@ -77,6 +78,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <HideOnAdmin>
               <Tracker />
             </HideOnAdmin>
+            <VercelAnalytics />
             <SoundEffects />
             <ServiceWorkerRegister />
             <Toaster theme="dark" position="bottom-center" richColors />

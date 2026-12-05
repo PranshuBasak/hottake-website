@@ -157,6 +157,11 @@ export default function CookiesPage() {
           The ASCII animations, sounds and shader background use no cookies. Fonts are bundled with
           the site, so no font service sets cookies either.
         </p>
+        <p>
+          If you choose &quot;Accept all&quot;, page views also go to Vercel Web Analytics, our host&apos;s statistics
+          service. It sets no cookies and stores nothing in your browser; the{" "}
+          <Link href="/privacy#with-consent">privacy policy</Link> says what it records.
+        </p>
       </section>
     </LegalPage>
   );

@@ -120,6 +120,14 @@ export default function PrivacyPage() {
           When you download the installer we record the download and its country. With consent, we also record your
           IP address and the referring page.
         </p>
+        <h3>Vercel Web Analytics</h3>
+        <p>
+          With consent, your browser also sends page views to Vercel Web Analytics, our host&apos;s statistics service.
+          It uses no cookies and records the page path, the referring site, your country, and your browser, operating
+          system and device type. To count unique visitors it uses a hash of your request that Vercel discards after
+          24 hours, so it can&apos;t recognise you on another day. We remove query strings (apart from UTM campaign
+          tags) before anything is sent, and never send the admin area or unsubscribe links.
+        </p>
       </section>
 
       <section id="email">
@@ -179,7 +187,7 @@ export default function PrivacyPage() {
         <ul>
           <li>
             <strong>Vercel</strong> hosts the website and its serverless functions. It sees request IP addresses in
-            its logs.
+            its logs and, if you accept analytics, provides the page-view statistics described above.
           </li>
           <li>
             <strong>Supabase</strong> provides our database and file storage. It stores analytics, mailing-list
