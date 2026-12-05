@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import * as pixelFire from "../../../public/vendor/ascii-magic/pieces/pixel-fire.js";
 import { play } from "../../../public/vendor/ascii-magic/runtime/player.js";
 
-const DURATION = 640;
+const DURATION = 1100;
 const LABELS: Record<string, string> = {
   "/": "Lobby",
   "/games": "Game shelf",
@@ -77,7 +77,10 @@ export function PageTransition() {
       }}
     >
       <TransitionFire />
-      <div className="relative mx-4 rounded-3xl border border-white/15 bg-bg-0/85 px-7 py-4 text-center shadow-2xl sm:px-12 sm:py-6">
+      <div
+        className="page-fire-card relative mx-4 rounded-3xl border border-white/15 bg-bg-0/85 px-7 py-4 text-center shadow-2xl sm:px-12 sm:py-6"
+        style={{ animationDuration: `${DURATION}ms` }}
+      >
         <p className="eyebrow mb-1">Now entering</p>
         <p className="font-mono text-2xl font-bold tracking-[0.16em] text-foreground uppercase sm:text-4xl">
           {pageLabel(activePath)}
