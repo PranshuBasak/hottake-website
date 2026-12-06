@@ -49,7 +49,7 @@ export function Hero({ covers }: { covers: Pick<Game, "id" | "cover">[] }) {
 
   return (
     <section ref={root} className="grain relative isolate min-h-[100svh] overflow-hidden pt-28 pb-16 sm:pt-36">
-      <ShaderBg variant="hero" />
+      <ShaderBg variant="hero" animated />
       <div className="container-site relative grid items-center gap-14 lg:grid-cols-[1.05fr_1fr]">
         <div>
           <p className="eyebrow mb-5 inline-flex items-center gap-2 rounded-full border border-amber/25 bg-bg-0/40 px-3 py-1.5 backdrop-blur">

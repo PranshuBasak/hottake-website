@@ -70,7 +70,7 @@ export function FinalCta() {
   return (
     <section ref={root} aria-labelledby="cta-title" className="px-3 py-16">
       <div data-cta-card className="grain relative isolate mx-auto max-w-[1280px] overflow-hidden rounded-[2rem] border border-border px-6 py-20 sm:px-12 sm:py-28">
-        <ShaderBg variant="ember" />
+        <ShaderBg variant="ember" animated />
         <div className="relative mx-auto max-w-3xl text-center">
           <p className="eyebrow mb-4">Game night, sorted</p>
           <SplitHeading className="text-4xl font-extrabold sm:text-7xl">

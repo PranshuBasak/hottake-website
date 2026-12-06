@@ -1,7 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { getCurtain, subscribeCurtain } from "@/lib/curtain";
 import { cn } from "@/lib/utils";
 
 const Canvas = dynamic(() => import("./shader-canvas"), { ssr: false });
@@ -70,19 +71,30 @@ function canAnimate(): boolean {
  * Animated ShaderGradient background. A static CSS gradient is always painted underneath,
  * so the section never looks empty: before WebGL loads, without WebGL, under reduced motion,
  * or on data-saver connections the static layer is all you see.
+ *
+ * Only `animated` ones (the home page) ever start WebGL: compiling the scene can freeze a page for up to a second,
+ * right as a visitor arrives, and behind an inner page's heading the two look the same.
  */
-export function ShaderBg({ variant = "hero", className }: { variant?: ShaderVariant; className?: string }) {
-  const live = useSyncExternalStore(subscribeIdle, canAnimate, () => false);
-
+export function ShaderBg({ variant = "hero", className, animated = false }: { variant?: ShaderVariant; className?: string; animated?: boolean }) {
   return (
     <div aria-hidden className={cn("pointer-events-none absolute inset-0 overflow-hidden", className)}>
       <div className={cn("absolute inset-0", STATIC[variant])} />
-      {live && <Canvas variant={variant} />}
+      {animated && <LiveShader variant={variant} />}
       <div className="absolute inset-0 bg-[linear-gradient(90deg,var(--bg-0)_0%,color-mix(in_oklab,var(--bg-0)_55%,transparent)_45%,transparent_100%)]" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,var(--bg-0)_100%)]" />
       <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-bg-0" />
     </div>
   );
+}
+
+function LiveShader({ variant }: { variant: ShaderVariant }) {
+  const live = useSyncExternalStore(subscribeIdle, canAnimate, () => false);
+  // Starting WebGL blocks the page for a moment and running it competes with loading the next one. So a new page's
+  // canvas waits until the page transition is over, and the old page's goes as soon as it is hidden.
+  const curtain = useSyncExternalStore(subscribeCurtain, getCurtain, () => "open" as const);
+  const [started, setStarted] = useState(false);
+  if (live && !started && curtain === "open") setStarted(true);
+  return live && started && curtain !== "closed" ? <Canvas variant={variant} /> : null;
 }
 
 const STATIC: Record<ShaderVariant, string> = {
