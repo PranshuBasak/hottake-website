@@ -1,0 +1,195 @@
+export const meta = { title: "Orientation", description: "What HotTake is, the four parts, how to run it, where everything lives, and the order it was built in.", module: 0, hours: 3, order: 0 };
+
+<Step title="HotTake in two sentences">
+HotTake turns a laptop into a party-game console. The laptop screen shows the game, and everyone uses **their own phone's browser** as the controller, by scanning a QR code.
+
+No app to install on the phones, no accounts, no server in the cloud: **everything runs on the laptop.**
+
+That last sentence is the most important design decision in the project. It's called **local-first**. Because the laptop *is* the server, a button press crosses one room's Wi-Fi instead of going round the world, so it's fast — and running it costs nothing.
+
+<Callout kind="decision" title="D1 · Local-first">
+The host serves the phone page itself and needs no cloud for local play. [Why, and what it costs](/learn/decisions#d1-local-first-the-laptop-is-the-server).
+</Callout>
+
+<Check
+  q="Where does a phone's button press travel during a local game?"
+  options={["Phone → a cloud relay → the laptop", "Phone → the laptop, over the room's Wi-Fi", "Phone → the other phones directly"]}
+  answer={1}
+  explain="Local-first: the laptop is the server, so input only crosses the local network."
+/>
+</Step>
+
+<Step title="The four parts">
+| Part | Language | Folder | Runs where |
+|---|---|---|---|
+| **Laptop program** (host core + desktop app) | Rust | [crates/host-core](gh:crates/host-core), [apps/desktop](gh:apps/desktop/src-tauri) | laptop, in the background |
+| **Host screen** ("the shell") | JavaScript/HTML/CSS | [web/shell](gh:web/shell) | laptop, in the app window |
+| **Phone controller** | JavaScript/HTML/CSS | [web/controller](gh:web/controller) | every phone's browser |
+| **Games** | JavaScript (any engine) | [games/&lt;id&gt;](gh:games) | laptop, in a sandboxed iframe |
+
+A rule of thumb you'll lean on all course: **Rust = trust and transport, JavaScript = everything you see.** The Rust host decides who may join and moves bytes. It never runs game logic; all game logic runs in the browser engine on the laptop.
+
+<Check
+  type="multi"
+  q="Which of these does the Rust host core do? (Pick all that apply.)"
+  options={["Decide who may join a room", "Move input bytes from phones to the host screen", "Run the game's physics", "Serve the web files to phones and the window"]}
+  answer={[0, 1, 3]}
+  explain="Rust handles trust (joining), transport (bytes) and serving files. Game logic, physics included, runs in JavaScript inside the game's iframe."
+/>
+</Step>
+
+<Step title="Follow one tap">
+Here is the whole system in one picture. Press **Next** (or **Play**) and follow a single Jump tap from a phone to the game. Every hop names the real file and function — you'll study each of them later.
+
+<TapJourney />
+
+By the end of Module 11 you'll be able to name the file and function for every arrow without looking.
+</Step>
+
+<Step title="Run it yourself">
+You need Rust ([rustup.rs](https://rustup.rs)), Node 22 ([nodejs.org](https://nodejs.org)) and a phone on the same Wi-Fi. In the app repo folder:
+
+```powershell
+npm install
+npm run dev
+```
+
+`npm run dev` runs `cargo run -p host-core --bin hottake-server` — the **headless host**: the host core without the desktop window. It prints:
+
+```text
+Host screen:  http://127.0.0.1:47801/host/
+Test phone:   http://127.0.0.1:47801/#k=Ab3...
+Phone (LAN):  http://192.168.1.23:47801/#k=Ab3...
+```
+
+<Task id="run-and-play" title="Run and play">
+1. Open the **Host screen** URL in Edge or Chrome. You see the lobby and a QR code.
+2. Scan the QR code with your phone, type a name, join.
+3. Pick **Coin Clash** and press Enter. Play a round.
+4. Press **F3** on the laptop. Is your phone on `rtc` (WebRTC) or `ws` (WebSocket)? What's its ping?
+
+No phone handy? Open the **Test phone** URL in a second tab: it's a controller you drive with the keyboard.
+</Task>
+
+<Callout kind="warn" title="Phone can't connect?">
+Many routers keep Wi-Fi devices apart ("AP isolation"). Turn on **Windows Mobile Hotspot** and join the phone to it; HotTake notices the new network within a few seconds.
+</Callout>
+</Step>
+
+<Step title="Where the server binary comes from">
+The program `npm run dev` starts is tiny: [hottake-server.rs](gh:crates/host-core/src/bin/hottake-server.rs) is 26 lines.
+
+```rust
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    host_core::init_logging();
+    let mut config = host_core::Config::default();
+    if let Some(p) = std::env::var("HOTTAKE_HTTP_PORT").ok().and_then(|v| v.parse().ok()) {
+        config.http_port = p;
+    }
+    // … same for HOTTAKE_GAMES_PORT, and HOTTAKE_LAN=0 for loopback only …
+    let running = host_core::start(config).await?;
+    println!("Host screen:  {}", running.shell_url);
+    tokio::signal::ctrl_c().await?;
+    Ok(())
+}
+```
+
+It reads two optional environment variables for the ports, calls `host_core::start(config)` and waits for Ctrl+C. **Everything else lives in the library**, which is why the desktop app, this headless server and the integration tests all run the exact same code.
+
+<Task id="two-hosts" title="Run a second host">
+Start a second host beside the first, on other ports:
+
+```powershell
+$env:HOTTAKE_HTTP_PORT = "47901"; $env:HOTTAKE_GAMES_PORT = "47902"; npm run dev
+```
+</Task>
+
+<Check
+  q="Which two TCP ports does HotTake open by default, and which one can phones reach?"
+  options={["47801 and 47802; phones reach 47802", "47801 and 47802; phones reach 47801", "80 and 443; phones reach both", "47810 and 47899; phones reach both"]}
+  answer={1}
+  explain="47801 is the main origin (phone site + sockets, visible on the LAN). 47802 serves games and only listens on 127.0.0.1. UDP 47810–47899 is for WebRTC."
+/>
+</Step>
+
+<Step title="The folder map: the server">
+```text
+crates/host-core/           THE SERVER (Rust library + a headless binary)
+├── src/lib.rs              start(): binds ports, spawns servers and background tasks
+├── src/protocol.rs         wire formats: binary packets + JSON message enums
+├── src/room.rs             pure room logic: seats, join auth, reconnect hold, leader
+├── src/hub.rs              shared state + fan-out between phones and the shell
+├── src/phone.rs            one phone's WebSocket session
+├── src/shell.rs            the host screen's WebSocket session
+├── src/rtc.rs              WebRTC answerer (one unreliable data channel)
+├── src/http.rs             routes, the two origins, security headers, file serving
+├── src/net.rs              picks which LAN IPs go in the QR code
+├── src/online.rs           Cloudflare tunnel + TURN credentials
+├── src/library.rs          imported games (zip) and dev folders
+└── tests/                  integration tests against a real running server
+
+apps/desktop/src-tauri/     THE DESKTOP APP (Tauri 2): main.rs, firewall.rs, update.rs
+```
+
+Don't memorise it. Notice the shape: **one file per job**, and the pure logic (`room.rs`, `protocol.rs`) kept apart from the I/O (`phone.rs`, `http.rs`).
+</Step>
+
+<Step title="The folder map: everything you see">
+```text
+web/
+├── shared/codec.js         binary packet encode/decode (mirror of protocol.rs)
+├── sdk/screen-sdk.js       the SDK every game imports
+├── controller/             phone page: app.js, net.js (connection), pad.js (gamepad)
+└── shell/                  host screen: app.js, host-link.js, game-frame.js, lobby, options…
+
+games/
+├── _kit/                   shared game toolkit: loop, input, rng, sound, physics…
+└── <id>/                   71 games: manifest.json, index.html, main.js, often sim.js + render.js
+
+ports/<id>/                 third-party games: upstream/ (original, pinned) + hottake/ (adapter)
+templates/starter/          the "new game" template
+tests/js/                   Node unit tests      tests/e2e/bots.mjs   bot phones
+docs/                       research, specs, plans — and this course
+```
+
+<Check
+  q="You want to see the exact bytes of an input packet. Which pair of files shows them in Rust and in JavaScript?"
+  options={["`room.rs` and `pad.js`", "`protocol.rs` and `codec.js`", "`http.rs` and `net.js`", "`hub.rs` and `screen-sdk.js`"]}
+  answer={1}
+  explain="`crates/host-core/src/protocol.rs` and `web/shared/codec.js` are mirror images, and tests keep them byte-for-byte identical."
+/>
+</Step>
+
+<Step title="How it was built, in order">
+The git history is a good order to learn in too.
+
+| When (2026) | Wave | What happened |
+|---|---|---|
+| 7 Nov | Research | Studied existing party platforms and transports |
+| 8 Nov | Design + spike | The platform spec, then the host core, controller, SDK, shell **and one game (Coin Clash)** built together |
+| 8 Nov | Hardening | Desktop app, integration tests, bot test, kick + key rotation, multi-network join |
+| 8 Nov | Online | Cloudflare Tunnel and TURN relay |
+| 8–9 Nov | Wave 1–2 | Console redesign, the game kit, developer tools, 20 games |
+| 9–10 Nov | Wave 3 | Ported co-op games and Tournament mode |
+| 14–21 Nov | Waves 4–7 | Dozens more games, 3D mini golf, the multicore performance pass |
+
+<Callout kind="tip" title="The pattern to steal">
+**Prove the riskiest thing first with the smallest complete slice.** The risk was latency: if phone input felt laggy, nothing else mattered. So the very first feature commit had the server, the controller, the SDK, the shell *and* a game — a thin slice through every layer, tested on a real network.
+</Callout>
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "Where does the game logic run?", options: ["On each phone", "In the Rust host core", "In the laptop's browser engine, inside the game's sandboxed iframe", "On a Cloudflare server"], answer: 2, explain: "Rust only moves bytes and manages the room; phones only send input. Games run in WebView2 (or a browser) on the laptop." },
+    { q: "What does `npm run dev` actually start?", options: ["The Tauri desktop app", "`cargo run -p host-core --bin hottake-server`, the headless host", "A Vite dev server for the games", "The marketing website"], answer: 1, explain: "It's the host core without a window. Open the printed Host screen URL in a browser to get the same screen the app shows." },
+    { q: "Which folder holds the code a game imports to talk to the platform?", type: "input", answer: ["web/sdk", "web/sdk/", "web/sdk/screen-sdk.js", "sdk"], placeholder: "a folder path", explain: "`web/sdk/screen-sdk.js`, served to games at `/sdk/screen-sdk.js`." },
+    { q: "Why was Coin Clash built in the very first feature commit, together with the server?", options: ["It was the only game the author liked", "To prove low-latency input end to end before building anything else", "Because the SDK needed a name", "So the README had a screenshot"], answer: 1, explain: "A thin slice through every layer proved the make-or-break risk — latency — on a real network first." },
+    { q: "Put these in the order a tap travels.", type: "order", items: ["Phone pad counts the press", "Rust host checks the packet", "Host screen decodes it", "Game's next step reads it"], explain: "Phone → host core → host screen → game. Step through it again in the Follow one tap step." },
+    { q: "What is in `ports/<id>/upstream/`?", options: ["The adapter that makes the game fit HotTake", "The original third-party game's source at a pinned commit", "Compiled release builds", "Upload scripts"], answer: 1, explain: "`upstream/` is the untouched original; `hottake/` is the adapter (party host, pad mapping, lifecycle)." },
+    { q: "Which statements about local-first are true? (Pick all that apply.)", type: "multi", options: ["Local play needs no cloud service", "Input stays on the local network", "Phones must install an app", "The laptop serves the phone page itself"], answer: [0, 1, 3], explain: "No app install: phones use their browser. Everything else follows from the laptop being the server." },
+    { q: "Which environment variable picks the main HTTP port of the headless host?", type: "input", answer: ["HOTTAKE_HTTP_PORT"], placeholder: "VARIABLE_NAME", explain: "`HOTTAKE_HTTP_PORT` (and `HOTTAKE_GAMES_PORT` for the games origin), read in `hottake-server.rs`." },
+  ]}
+/>
+</Step>

@@ -1,0 +1,441 @@
+export const meta = { title: "HTTP, two origins and security", description: "Who may call the host's web server, why games live on a second origin, how DNS rebinding is stopped, and what every security header blocks.", module: 8, hours: 4, order: 8 };
+
+<Step title="Who can knock on the door?">
+The host core is a web server on your laptop. Three kinds of code can send it requests:
+
+1. **Phones** on your Wi-Fi (and, with online play, on the internet). Mostly friendly — but any device on the network can connect.
+2. **Games.** Built-in games are trusted; imported games are someone else's code running on your computer (Module 15).
+3. **Any web page open in any browser on the laptop.** A page on `evil.example` can make your browser send requests to `127.0.0.1`. That surprises most people.
+
+The host screen (`/host/`) is powerful: its socket can kick players, rename them, read the room key, import games. So the rule is: **only the host screen itself, on this computer, may use `/host/*`**. Games get their own walled garden. Phones get only the phone pages.
+
+<Check
+  type="multi"
+  q="Which of these can send HTTP requests to the host on 127.0.0.1? (Pick all that apply.)"
+  options={["A phone on the same Wi-Fi", "A game running in the host screen's iframe", "A random web page open in a browser on the laptop", "Only the Tauri window"]}
+  answer={[0, 1, 2]}
+  explain="Any page in any local browser can make requests to 127.0.0.1. That's why the host can't just trust 'it came from this computer'."
+/>
+</Step>
+
+<Step title="Origins in one minute">
+An **origin** is the triple *scheme + host + port*. `http://127.0.0.1:47801` and `http://127.0.0.1:47802` are **different origins** because the port differs. Browsers enforce the [same-origin policy](https://developer.mozilla.org/en-US/docs/Web/Security/Same-origin_policy): a page on one origin can't read the DOM, cookies, storage or responses of another.
+
+A **site** is looser: scheme + registrable domain, ignoring the port. Both ports above are the *same site* — remember that for later.
+
+| Origin | Port | Listens on | Serves |
+|---|---|---|---|
+| Main | 47801 | all interfaces (`0.0.0.0`) | phone pages `/`, `/controller/*`, `/shared/*`, `/vendor/*`, phone socket `/ws`, and the host screen `/host/*` (loopback only) |
+| Games | 47802 | `127.0.0.1` only | `/games/<id>/…` and `/sdk/…` |
+
+```rust
+let bind_ip = if config.lan { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
+let http = TcpListener::bind((bind_ip, config.http_port)).await …;
+let games = TcpListener::bind((Ipv4Addr::LOCALHOST, config.games_port)).await …;
+```
+
+The games port isn't reachable from the network at all: the operating system refuses connections from other machines. Phones never load games — only controller layouts.
+
+<Check
+  q="Are `http://127.0.0.1:47801` and `http://127.0.0.1:47802` the same origin? The same site?"
+  options={["Same origin, same site", "Different origins, same site", "Different origins, different sites", "Same origin, different sites"]}
+  answer={1}
+  explain="The port is part of the origin but not of the site. That 'same site' detail matters for the renderer process story at the end of this module."
+/>
+</Step>
+
+<Step title="Two routers, one guard per group">
+[http.rs](gh:crates/host-core/src/http.rs) builds one Axum `Router` per origin:
+
+```rust
+pub fn main_router(hub: Arc<Hub>) -> Router {
+    let host = Router::new()
+        .route("/host/ws", get(shell_ws))
+        .route("/host/qr.svg", get(qr_svg))
+        .route("/host/catalog.json", get(catalog))
+        .route("/host/cover/{id}", get(cover))
+        .route("/host/room.json", get(room_json))
+        .route("/host/library/template.zip", get(library_template))
+        .route("/host/library/import", post(library_import))
+        // … folder, remove …
+        .route("/host/", get(|| async { web("shell/index.html") }))
+        .route("/host/{*path}", get(|UrlPath(p): UrlPath<String>| async move { web(&format!("shell/{p}")) }))
+        .layer(middleware::from_fn_with_state(hub.clone(), host_guard));
+    Router::new()
+        .route("/", get(|| async { web("controller/index.html") }))
+        .route("/manifest.webmanifest", get(|| async { phone_manifest() }))
+        .route("/ws", get(phone_ws))
+        .route("/controller/{*path}", …)
+        .route("/phone-games/{game}/{*path}", get(phone_screen_asset))
+        .route("/shared/{*path}", …)
+        .route("/vendor/{*path}", …)
+        .route("/favicon.ico", get(|| async { StatusCode::NO_CONTENT }))
+        .merge(host)
+        .with_state(hub)
+}
+
+pub fn games_router(hub: Arc<Hub>) -> Router {
+    let port = hub.info.games_port;
+    Router::new()
+        .route("/games/{*path}", get(game_path))
+        .route("/sdk/{*path}", get(|UrlPath(p): UrlPath<String>| async move { game_file(asset::<WebAssets>(&format!("sdk/{p}"))) }))
+        .layer(middleware::from_fn_with_state(port, games_host_guard))
+        .with_state(hub)
+}
+```
+
+Every `/host/*` route is wrapped by `.layer(… host_guard)` — **middleware** that runs before (and after) the handler. The guard is attached to the *group*, so a `/host/...` route added later is protected automatically. That's safer than remembering a check inside each handler.
+
+<Check
+  q="Someone adds a new route `/host/export.json`. What protects it?"
+  options={["Nothing until they add a check in the handler", "`host_guard`, automatically, because it's a layer on the whole /host group", "The games CSP", "The phone's UI hides it"]}
+  answer={1}
+  explain="Guarding the group means you can't forget. That's the point of attaching middleware with `.layer`."
+/>
+</Step>
+
+<Step title="Where the files come from: RustEmbed">
+```rust
+#[derive(RustEmbed)]
+#[folder = "../../web/"]
+struct WebAssets;
+
+#[derive(RustEmbed)]
+#[folder = "../../games/"]
+struct GameAssets;
+```
+
+[rust-embed](https://docs.rs/rust-embed) is a derive macro. In a **release** build it copies every file under `web/` and `games/` into the executable at compile time, so `hottake.exe` needs no files beside it. In a **debug** build (rust-embed's default without its `debug-embed` feature) it reads the files from disk at run time — which is why editing `web/` or `games/` only needs a page reload while you develop.
+
+```rust
+fn asset_cached<E: RustEmbed>(path: &str, cache: &'static str) -> Option<Response> {
+    let path = path.trim_start_matches('/');
+    let candidates = [path.to_string(), format!("{}/index.html", path.trim_end_matches('/'))];
+    for p in candidates.iter().filter(|p| !p.is_empty() && !p.contains("..")) {
+        if let Some(file) = E::get(p) {
+            return Some(file_response(p, cache, file.data.into_owned()));
+        }
+    }
+    None
+}
+```
+
+The lookup refuses `..` and tries `path/index.html` second. Most files are sent with `Cache-Control: no-store` (always fresh — it matters for live reload); only `/vendor/*` gets a one-day cache. `mime_for` forces `text/javascript` for `.js`/`.mjs`, because browsers refuse to run an ES module with the wrong content type. Library games (imported or dev folders) aren't embedded: `game_path` reads them from disk through `library::resolve` (Module 15).
+
+<Check
+  q="You edit `web/shell/app.js` while running `npm run dev`. Why does a page reload show the change without recompiling Rust?"
+  options={["The browser caches nothing", "In debug builds rust-embed reads files from disk at run time", "The host watches web/ and restarts", "Next.js hot reload"]}
+  answer={1}
+  explain="Debug builds read from disk; release builds bake the files into the exe."
+/>
+</Step>
+
+<Step title="host_guard: four checks on every /host request">
+Build a request and see which check answers it:
+
+<GuardCheck />
+
+The code behind it:
+
+```rust
+async fn host_guard(State(hub): State<Arc<Hub>>, ConnectInfo(addr): ConnectInfo<SocketAddr>, req: Request, next: Next) -> Response {
+    let host = req.headers().get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let via_cloudflare = req.headers().contains_key(CF_CONNECTING_IP) || req.headers().contains_key("cf-ray");
+    if !addr.ip().is_loopback() || !is_local_hostname(&host) || via_cloudflare {
+        return forbidden();
+    }
+    if let Some(origin) = req.headers().get(header::ORIGIN) {
+        if origin.to_str().ok() != Some(format!("http://{host}").as_str()) {
+            return (StatusCode::FORBIDDEN, "cross-origin access to the host screen is not allowed").into_response();
+        }
+    }
+    let mut resp = next.run(req).await;
+    // … add X-Frame-Options, the shell CSP and nosniff …
+    resp
+}
+```
+
+1. **The peer is this computer.** A phone at `192.168.1.40` fails `is_loopback()` and gets 403.
+2. **The Host header names this computer.** Defeats DNS rebinding (next step).
+3. **Not through the tunnel.** With online play, `cloudflared` on the laptop forwards internet traffic to 47801, so those requests *also* come from `127.0.0.1`. Cloudflare adds `cf-connecting-ip` and `cf-ray`, so the guard refuses anything carrying them.
+4. **The Origin, when present, is the host screen itself.** Browsers always send `Origin` on a WebSocket handshake. A game on :47802 trying `new WebSocket("ws://127.0.0.1:47801/host/ws")` sends `Origin: http://127.0.0.1:47802` and is refused.
+
+<Check
+  q="A phone on the Wi-Fi requests `/host/room.json`. Which check stops it first?"
+  options={["The Host header check", "The TCP peer isn't loopback", "The Cloudflare header check", "The Origin check"]}
+  answer={1}
+  explain="`!addr.ip().is_loopback()` fails for any other device, before any header is even looked at."
+/>
+</Step>
+
+<Step title="DNS rebinding, slowly">
+1. You visit `evil.example` in any browser on the laptop. Its DNS answer says "`evil.example` is `203.0.113.5`" with a very short lifetime.
+2. The page loads, waits a few seconds, then the attacker's DNS server changes its answer to "`evil.example` is `127.0.0.1`".
+3. The page calls `fetch("http://evil.example:47801/host/room.json")`. The browser resolves the name again, gets `127.0.0.1`, and connects to **your** HotTake host.
+4. To the browser this is *same-origin* (still `evil.example:47801`), so the page can read the response — room key included.
+
+The TCP peer really is `127.0.0.1`, so check 1 passes. But the browser still sends the name it used: `Host: evil.example:47801`. Check 2 looks at it:
+
+```rust
+fn is_local_hostname(host_header: &str) -> bool {
+    let name = if let Some(rest) = host_header.strip_prefix('[') {
+        rest.split(']').next().unwrap_or("")
+    } else {
+        host_header.split(':').next().unwrap_or("")
+    };
+    matches!(name, "127.0.0.1" | "localhost" | "::1")
+}
+```
+
+An attacker can't make the browser send `Host: 127.0.0.1` while the page's origin is `evil.example`. The unit test `local_hostnames_only` tries the tricky cases, including `127.0.0.1.evil.example`. ([DNS rebinding on Wikipedia](https://en.wikipedia.org/wiki/DNS_rebinding).)
+
+<Check
+  type="order"
+  q="Put a DNS rebinding attack in order."
+  items={["A page on evil.example loads normally", "The attacker's DNS answer changes to 127.0.0.1", "The page fetches evil.example:47801/host/room.json", "The request reaches the laptop with Host: evil.example:47801", "`is_local_hostname` refuses it with 403"]}
+  explain="The peer is loopback, but the Host header still carries the attacker's name — and that's what the guard checks."
+/>
+</Step>
+
+<Step title="The games port is just as strict">
+```rust
+fn is_games_host(host_header: &str, port: u16) -> bool {
+    match host_header.rsplit_once(':') {
+        Some((name, p)) => matches!(name, "127.0.0.1" | "localhost") && p.parse::<u16>().ok() == Some(port),
+        None => false,
+    }
+}
+```
+
+The Host must be exactly `127.0.0.1:<games port>` or `localhost:<games port>`. Why bother when the port is loopback-only? DNS rebinding again: a web page could rebind to `127.0.0.1:47802` and read dev-folder files "as same-origin".
+
+`rsplit_once(':')` splits on the *last* colon, so `127.0.0.1:47802:47802` gives the name `127.0.0.1:47802`, which doesn't match. The unit test `games_host_must_name_this_computer_and_the_games_port` checks exactly that.
+
+<Callout kind="decision" title="D10 · Games on a second origin">
+A different, loopback-only origin with its own guard and CSP. [The decision](/learn/decisions#d10-games-in-a-sandboxed-iframe-on-a-second-origin).
+</Callout>
+
+<Check
+  q="Which Host header does `is_games_host(host, 47802)` accept?"
+  options={["`127.0.0.1:47802:47802`", "`evil.example:47802`", "`localhost:47802`", "`127.0.0.1`"]}
+  answer={2}
+  explain="Only `127.0.0.1` or `localhost` with exactly the games port. No port at all, a foreign name, or a doubled port all fail."
+/>
+</Step>
+
+<Step title="WebSockets ignore the same-origin policy">
+This surprises people: **WebSockets are not covered by the same-origin policy.** Any page can open a socket to any address. The browser does send an `Origin` header with the handshake — but it's up to the *server* to check it.
+
+That's why check 4 exists. Without it, a game on :47802 (or any page in any browser on the laptop) could open `/host/ws` and kick players or read the room key.
+
+The integration test `host_socket_rejects_foreign_origins_and_hosts` opens `/host/ws` four times with different `Origin`/`Host` headers — one per attack.
+
+<Check
+  q="Why is the Origin check needed for `/host/ws` when browsers already have a same-origin policy?"
+  options={["It isn't; the policy covers sockets", "WebSockets aren't covered by the same-origin policy, so only the server's Origin check stops a foreign page", "Origin is needed for CORS preflight", "To support old browsers"]}
+  answer={1}
+  explain="The browser sends Origin on the handshake but won't block the connection itself. The server must."
+/>
+</Step>
+
+<Step title="The shell's Content Security Policy">
+A **Content Security Policy (CSP)** is a response header that tells the browser what a page may load and connect to ([MDN: CSP](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP)).
+
+```rust
+fn shell_csp(games_port: u16) -> String {
+    format!(
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-src http://127.0.0.1:{games_port}; frame-ancestors 'none'"
+    )
+}
+```
+
+| Directive | Meaning | Blocks |
+|---|---|---|
+| `default-src 'self'` | Anything not listed: only from this origin | Fonts, media… from elsewhere |
+| `script-src 'self'` | Scripts only from our files; no inline `<script>`, no `eval` | Injected script (XSS) |
+| `style-src 'self' 'unsafe-inline'` | Our CSS plus inline `style=""` (the UI sets CSS variables) | External stylesheets |
+| `img-src 'self' data:` | Our images and `data:` URLs (the QR code, covers) | Tracking pixels |
+| `connect-src 'self'` | `fetch`/WebSocket only to this origin | Sending data anywhere else |
+| `frame-src http://127.0.0.1:<port>` | The only page we may frame: the **real** games port | An imported game navigating its frame to another local service |
+| `frame-ancestors 'none'` | Nobody may frame the host screen | A game loading a second host screen inside itself (clickjacking) |
+
+`X-Frame-Options: DENY` says the same as `frame-ancestors 'none'` for older engines. `frame-src` uses the actual port, not `127.0.0.1:*` — the test `shell_frames_only_the_real_games_port` asserts both.
+
+<Check
+  q="Which directive stops an imported game from loading a second host screen inside its own iframe?"
+  options={["`connect-src 'self'`", "`frame-src` on the games page", "`frame-ancestors 'none'` on the host screen", "`script-src 'self'`"]}
+  answer={2}
+  explain="`frame-ancestors` is set by the page being framed: the host screen says nobody may frame it (plus `X-Frame-Options: DENY`)."
+/>
+</Step>
+
+<Step title="The games and cover policies">
+```rust
+const GAMES_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors http://127.0.0.1:*";
+```
+
+| Directive | Why for games |
+|---|---|
+| `script-src 'self'` | Game code only from the games origin. No CDN scripts, no `eval`, no WebAssembly (it needs `'wasm-unsafe-eval'` — the reason ported games replaced Rapier with JS physics) |
+| `img-src … blob:` / `media-src … blob:` | Games may build images and audio in memory (`URL.createObjectURL`) |
+| `connect-src 'self'` | A game can't call the internet or the host's main port — only `fetch` its own files. All talk to the platform goes through the MessagePort (Module 11) |
+| `frame-ancestors http://127.0.0.1:*` | A game may only be framed by a page on this computer |
+
+`game_file` attaches it to every games-origin response, 404s included.
+
+Game **covers** are served on the *main* origin (`/host/cover/<id>`) so the shell's `img-src 'self'` can show them. A cover may be an SVG — and an SVG opened directly is a document that can run script. So covers get the tightest policy of all:
+
+```rust
+const COVER_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'";
+```
+
+`host_guard` keeps a route's own CSP (`if !h.contains_key(...)`), so this one wins.
+
+<Check
+  q="Which directive stops a game from sending player names to an internet server?"
+  options={["`script-src 'self'`", "`connect-src 'self'`", "`img-src 'self' data: blob:`", "`frame-ancestors`"]}
+  answer={1}
+  explain="`connect-src 'self'` limits fetch, WebSocket and friends to the games origin itself."
+/>
+</Step>
+
+<Step title="nosniff and the agent cluster">
+**`X-Content-Type-Options: nosniff`** tells the browser to trust the `Content-Type` and never guess. Without it, a browser might "sniff" a text file inside a game zip and decide it's HTML or script.
+
+**`Origin-Agent-Cluster: ?1`** is sent on every games-origin response. Ports 47801 and 47802 are the *same site*, so Chromium (and WebView2) put the shell and the game in one renderer process, on one main thread. This header asks for an origin-keyed **agent cluster**, so the engine can give the game frame its own process.
+
+The payoff (see the [multicore notes](gh:docs/perf/2026-11-21-multicore.md)): the shell's thread went from 34–59% busy to 3–5%. It worked with no game changes, because games already talk only through `postMessage`, which works across processes.
+
+<Callout kind="decision" title="D16 · Give the game its own renderer process">
+[The measurements and what was rejected](/learn/decisions#d16-give-the-game-its-own-renderer-process).
+</Callout>
+
+<Check
+  q="Why could every game accept `Origin-Agent-Cluster: ?1` without any code change?"
+  options={["Games don't run JavaScript", "Games only talk to the shell through postMessage/MessagePort, which work across processes", "The header is ignored by WebView2", "Each game was rebuilt"]}
+  answer={1}
+  explain="A game gives up `document.domain` and shared memory with the shell — neither of which a cross-origin game could use anyway."
+/>
+</Step>
+
+<Step title="Trust a header only from the right sender">
+The tunnel tells the host a phone's real address in `cf-connecting-ip`. But a LAN phone could send that header too, pretending to be someone else (for example to dodge the failed-join limit in `hub.rs`). So:
+
+```rust
+pub fn client_origin(peer: IpAddr, headers: &HeaderMap) -> (IpAddr, bool) {
+    if peer.is_loopback() {
+        if let Some(ip) = headers.get(CF_CONNECTING_IP).and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse().ok()) {
+            return (ip, true);
+        }
+    }
+    (peer, false)
+}
+```
+
+The header counts only when the TCP peer is loopback — where `cloudflared` connects from. The returned `bool` ("online") later decides whether the phone gets STUN/TURN servers (Module 14). The unit test `cloudflare_client_ip_is_trusted_only_from_loopback` checks the "LAN phone can't pretend" case.
+
+<Callout kind="tip" title="Rule worth remembering">
+**A header is only as trustworthy as whoever is allowed to set it.**
+</Callout>
+
+<Callout kind="decision" title="D11 · Online play through a tunnel">
+Cloudflare headers are refused on `/host/*` and trusted for the client IP only from loopback. [The decision](/learn/decisions#d11-online-play-through-cloudflare-tunnel-stun-and-turn).
+</Callout>
+
+<Check
+  q="A phone on the Wi-Fi (peer 192.168.1.40) sends `cf-connecting-ip: 8.8.8.8`. What does `client_origin` return?"
+  options={["(8.8.8.8, true)", "(192.168.1.40, false)", "(127.0.0.1, true)", "An error"]}
+  answer={1}
+  explain="The header is ignored unless the TCP peer is loopback, so the phone's real LAN address is used."
+/>
+</Step>
+
+<Step title="Phone-screen assets and size limits">
+Gravel Rush draws a view on each phone (Module 09). Its phone code is served from `/phone-games/<game>/…` on the main origin. `phone_screen_asset` refuses:
+
+- requests that came through the tunnel (`cf-connecting-ip` or `cf-ray` present) — phone screens are for the same network only;
+- games whose manifest doesn't say `"phoneScreen": "lan"`;
+- paths outside `phone/` and `phone-assets/`, or unsafe paths (`manifest::safe_relative`).
+
+And no socket can make the host buffer a giant message:
+
+```rust
+const MAX_WS_MESSAGE: usize = 64 * 1024;
+```
+
+Both `phone_ws` and `shell_ws` call `ws.max_message_size(MAX_WS_MESSAGE)`. Inside a phone session, text above 16 kB counts as invalid, and 200 invalid messages close the connection (Module 06).
+
+<Callout kind="decision" title="D13 · The shell over a loopback WebSocket">
+`/host/ws` sits behind the loopback, Host and Origin checks. [The decision](/learn/decisions#d13-the-shell-talks-to-rust-over-a-loopback-websocket-not-tauri-ipc).
+</Callout>
+
+<Check
+  type="input"
+  q="What is the largest WebSocket message, in kB, the host accepts on /ws or /host/ws?"
+  answer={["64", "64 kb", "64kb", "64 kib", "65536"]}
+  placeholder="kB"
+  explain="`MAX_WS_MESSAGE` is 64 × 1024 bytes. Inside a phone session, text over 16 kB is already counted as invalid."
+/>
+</Step>
+
+<Step title="Try it: attack your own host">
+<Task id="forge-host-header" title="Forge a Host header">
+With `npm run dev` running, use `curl.exe` (type the `.exe` so PowerShell doesn't use its own `curl` alias):
+
+```powershell
+curl.exe -i -H "Host: evil.example:47801" http://127.0.0.1:47801/host/room.json
+```
+
+You should see `HTTP/1.1 403 Forbidden` and "host screen is only available on this computer". Drop the `-H …` part and run it again: `200` and the room JSON.
+</Task>
+
+<Task id="games-origin-host" title="Same for the games origin">
+```powershell
+curl.exe -i -H "Host: 127.0.0.1:1" http://127.0.0.1:47802/sdk/screen-sdk.js
+```
+
+Predict the answer first. Which function decided it? Then add `-H "Origin: http://127.0.0.1:47802"` to the first command (without the fake Host). Which check refuses it now, and with which message?
+</Task>
+
+<Task id="host-from-phone" title="From your phone">
+Open `http://<laptop-ip>:47801/host/` on your phone. What do you get, and which of the four checks refused it?
+</Task>
+
+<Task id="headers-devtools" title="Read headers in DevTools">
+Open the host screen, press F12 › Network, reload, click `index.html`. Find `content-security-policy`, `x-frame-options` and `x-content-type-options`. Start Coin Clash, find a request to `127.0.0.1:47802` and compare its CSP. Find `origin-agent-cluster`.
+</Task>
+</Step>
+
+<Step title="Try it: tests and a broken fetch">
+<Task id="break-the-csp" title="Break the CSP on purpose">
+In the DevTools Console on the host screen, run `fetch("https://example.com")`. Read the error: which directive blocked it?
+</Task>
+
+<Task id="security-tests" title="Run the security tests">
+```powershell
+cargo test -p host-core --test integration -- host_socket_rejects_foreign_origins_and_hosts games_origin_refuses_foreign_host_names shell_frames_only_the_real_games_port
+```
+
+(Names after `--` go to the test runner, which accepts several filters.) Then read `host_socket_rejects_foreign_origins_and_hosts` in [tests/integration.rs](gh:crates/host-core/tests/integration.rs): it opens `/host/ws` four times with different `Origin`/`Host` headers. Which attack does each line stand for?
+</Task>
+
+<Task id="localhost-case" title="Write a unit test">
+In `http.rs`'s `tests` module, add a case to `local_hostnames_only`: is `"LOCALHOST:47801"` accepted? Run `cargo test -p host-core local_hostnames_only`. Bug or fine? (Hint: who can send that Host header, and what would they gain?)
+</Task>
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "What makes `http://127.0.0.1:47801` and `http://127.0.0.1:47802` different origins?", options: ["The scheme", "The host", "The port", "They're the same origin"], answer: 2, explain: "Origin = scheme + host + port. They're still the same *site*, because a site ignores the port." },
+    { q: "A phone on the Wi-Fi requests `/host/room.json`. Which check in `host_guard` stops it first?", options: ["`is_local_hostname`", "`!addr.ip().is_loopback()`", "The Cloudflare header check", "The Origin check"], answer: 1, explain: "The TCP peer isn't loopback, so it's refused before any header is looked at." },
+    { q: "Which request header defeats DNS rebinding?", type: "input", answer: ["Host", "host", "the host header", "host header"], placeholder: "header name", explain: "The browser still sends the attacker's name in `Host` after the DNS answer changes. `is_local_hostname` and `is_games_host` refuse it." },
+    { q: "Why does `/host/ws` need an Origin check?", options: ["To support HTTP/2", "WebSockets aren't covered by the same-origin policy, so without it any page — or a game on :47802 — could open the host socket", "Because Tauri requires it", "To measure latency"], answer: 1, explain: "The browser sends Origin on the handshake; only the server can refuse it." },
+    { q: "Why does `host_guard` refuse requests carrying `cf-ray`, even from 127.0.0.1?", options: ["Cloudflare requests are slow", "With online play, `cloudflared` on the laptop forwards internet traffic, so the peer is loopback — the headers are the only sign it came from the internet", "cf-ray means a bot", "It doesn't"], answer: 1, explain: "Without it, anyone on the internet could open the host screen through the tunnel." },
+    { q: "Which pairs are right? (Pick all that apply.)", type: "multi", options: ["`connect-src 'self'` in the games CSP → a game can't send data to the internet", "`frame-ancestors 'none'` on the host screen → nobody can frame it", "`script-src 'self'` → no WebAssembly without `'wasm-unsafe-eval'`", "`img-src data:` → games may call the host's main port"], answer: [0, 1, 2], explain: "`img-src` only controls images. Calls to the main port are blocked by `connect-src 'self'`." },
+    { q: "Why do covers get `default-src 'none'` instead of the shell's CSP?", options: ["Covers are large", "An SVG opened directly is a document that can run script and fetch; 'none' means a malicious cover can do nothing", "To cache them longer", "Covers come from the internet"], answer: 1, explain: "Covers are served on the main origin, so they need their own, tighter policy." },
+    { q: "What's the bug in this version of `client_origin`?", code: "pub fn client_origin(peer: IpAddr, headers: &HeaderMap) -> (IpAddr, bool) {\n    if let Some(ip) = headers.get(CF_CONNECTING_IP).and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse().ok()) {\n        return (ip, true);\n    }\n    (peer, false)\n}", options: ["It never returns online", "It trusts `cf-connecting-ip` from any peer, so a LAN phone can pretend to be another address (and dodge the failed-join limit)", "It should parse IPv6 only", "Nothing"], answer: 1, explain: "The real code only trusts the header when the TCP peer is loopback — where cloudflared connects from." },
+  ]}
+/>
+</Step>

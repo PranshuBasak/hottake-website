@@ -1,0 +1,499 @@
+export const meta = { title: "The game sandbox and the SDK", description: "How a game runs in a sandboxed iframe, the MessagePort handshake, every message between shell and game, the watchdog, and how the SDK turns counters into presses.", module: 11, hours: 4, order: 11 };
+
+<Step title="Someone else's code on your laptop">
+A game is someone's JavaScript running on your laptop. It must be able to read players and input, send messages to phones, and say "I'm done, here are the scores". It must **not** be able to touch the host screen, the room key, the Tauri window, the internet or other games. And if it crashes or freezes, the party must go on.
+
+The answer has two halves:
+
+- [game-frame.js](gh:web/shell/game-frame.js) — the shell side: `GameFrame` creates the iframe, runs the handshake, relays messages and runs the watchdog.
+- [screen-sdk.js](gh:web/sdk/screen-sdk.js) — the game side: `Party`, the only API a game uses.
+
+Between them is one private pipe: a **MessagePort**.
+
+<Check
+  type="multi"
+  q="What must a game NOT be able to do? (Pick all that apply.)"
+  options={["Read the room key", "Call the internet", "Read its players' input", "Freeze the party forever"]}
+  answer={[0, 1, 3]}
+  explain="Reading input is the whole point of a game. Everything else is walled off — and a frozen game gets unloaded by the watchdog."
+/>
+</Step>
+
+<Step title="The iframe">
+```js
+const iframe = document.createElement("iframe");
+iframe.className = "game-frame";
+iframe.setAttribute("sandbox", "allow-scripts allow-same-origin");
+iframe.setAttribute("allow", "autoplay; gamepad; fullscreen");
+iframe.title = opts.manifest.name;
+iframe.src = gameUrl(opts.origin, opts.manifest, opts);
+iframe.addEventListener("load", () => this.handshake());
+```
+
+- **`sandbox`** ([MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/iframe#sandbox)) starts from "nothing allowed" and adds back only what's listed. `allow-scripts` lets the game run JavaScript. `allow-same-origin` lets it keep its **own** origin (so `localStorage`, `fetch` of its own files and module imports work). Not listed, so blocked: top-level navigation, popups, form submission, `alert()`.
+- **Why `allow-same-origin` is safe here.** The classic warning — never combine `allow-scripts` and `allow-same-origin` — applies to a page *on your own origin*, which could reach into the parent and remove its own sandbox. The game is on a **different** origin (`http://127.0.0.1:47802`), so "same origin" only means same as *itself*.
+- **`allow`** is the Permissions Policy: autoplay for sound, the Gamepad API, fullscreen.
+- **`gameUrl`** builds `http://127.0.0.1:47802/games/<id>/<entry>`. In Developer mode only, a `?gameQuery=` on the host page (checked against a strict pattern, `DEBUG_QUERY`) is passed on — Night Siege uses `fast=1` for short days.
+
+<Callout kind="decision" title="D10 · Games on a second origin">
+Module 08 showed the rest of the wall: the games CSP, the games host guard and the shell's `frame-ancestors 'none'`. [The decision](/learn/decisions#d10-games-in-a-sandboxed-iframe-on-a-second-origin).
+</Callout>
+
+<Check
+  q={"Why is `sandbox=\"allow-scripts allow-same-origin\"` safe for HotTake's games?"}
+  options={["Games are always trusted", "The game is on a different origin (:47802) from the shell (:47801), so its 'same origin' is only itself", "The CSP disables JavaScript", "WebView2 ignores the sandbox"]}
+  answer={1}
+  explain="The danger is a framed page that shares the parent's origin. A different port means a different origin."
+/>
+</Step>
+
+<Step title="Step through the handshake">
+Plain `window.postMessage` between frames is like shouting in a hallway: any frame can send to any other, so every receiver must check who sent what. A [MessageChannel](https://developer.mozilla.org/en-US/docs/Web/API/Channel_Messaging_API) gives two connected ports; only the two holders can use them. HotTake uses `postMessage` exactly **once**, to hand over a port. Step through a game's life — then let it hang and watch the watchdog:
+
+<SandboxHandshake />
+
+The shell side, when the iframe has loaded:
+
+```js
+handshake() {
+  if (this.dead) return;
+  const ch = new MessageChannel();
+  this.port = ch.port1;
+  this.port.onmessage = (ev) => this.onGameMessage(ev.data);
+  this.iframe.contentWindow.postMessage({ type: "hottake:connect" }, this.opts.origin, [ch.port2]);
+}
+```
+
+The second argument, `this.opts.origin`, is the **target origin**: the browser delivers the message only if the frame is still on the games origin. If a game had navigated its frame somewhere else, the port would never be handed over. The third argument **transfers** `port2` into the game (moved, not copied).
+
+<Check
+  q="What does the `this.opts.origin` argument to `postMessage` guarantee?"
+  options={["The message is encrypted", "The port is only delivered if the frame is still on the games origin", "The game can reply on window messages", "The message arrives first"]}
+  answer={1}
+  explain="If the frame navigated elsewhere, the browser drops the message and no port is handed over."
+/>
+</Step>
+
+<Step title="The game's side: Party.connect">
+```js
+static connect({ timeoutMs = CONNECT_TIMEOUT_MS, _env } = {}) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      window.removeEventListener("message", onMsg);
+      reject(new Error("HotTake: no platform handshake (open this game from the HotTake host)"));
+    }, timeoutMs);
+    function onMsg(ev) {
+      if (ev.source !== window.parent || ev.data?.type !== "hottake:connect" || !ev.ports?.[0]) return;
+      const port = ev.ports[0];
+      const party = new Party(port, _env);
+      port.onmessage = (e) => {
+        if (e.data?.t === "hello") {
+          clearTimeout(timer);
+          window.removeEventListener("message", onMsg);
+          party._hello(e.data);
+          port.onmessage = (m) => party._onMessage(m.data);
+          resolve(party);
+        }
+      };
+      port.start?.();
+      port.postMessage({ t: "connect", sdk: SDK_VERSION });
+    }
+    window.addEventListener("message", onMsg);
+  });
+}
+```
+
+1. It accepts the port only from `window.parent`, only with the right `type`, and only with a port attached.
+2. It replies on the port with `{ t: "connect", sdk: 1 }` — the SDK version, so future versions can be negotiated.
+3. The shell answers with `hello`. Only then does the promise resolve, so `await Party.connect()` gives the game a ready `Party` with `players`, `leader`, `tournament` and the default layout filled in.
+4. No handshake in 10 s (`CONNECT_TIMEOUT_MS`) → a clear error, useful when someone opens a game's URL directly.
+
+<Check
+  type="order"
+  q="Put the handshake in order."
+  items={["The iframe fires `load`", "The shell posts `hottake:connect` with port2 to the frame", "The SDK checks the sender and replies `connect` on the port", "The shell sends `hello`", "`Party.connect()` resolves"]}
+  explain="One window message to hand over the port; everything after that goes through the private port."
+/>
+</Step>
+
+<Step title="Hello, and the pending queue">
+```js
+case "connect":
+  if (this.helloSent) break;
+  this.leader = this.leader !== undefined ? this.leader : (this.opts.getLeader?.() ?? null);
+  this.post({ t: "hello", sdk: 1, players: this.opts.getPlayers(), settings: {}, layout: this.opts.layout,
+              debug: this.opts.debug === true, leader: this.leader, tournament: this.opts.tournament === true });
+  this.helloSent = true;
+  for (const m of this.pending.splice(0)) this.post(m);
+  if (this.wantPaused) this.post({ t: "pause" });
+  break;
+```
+
+A game can take a second or more to load. If a player joins meanwhile, `playerEvent` can't be delivered yet, so `postOrQueue` stores it in `pending`, and it's flushed right after `hello`. Otherwise a game would never hear about someone who joined while it loaded. The same goes for a pause pressed during loading (`wantPaused` — only the latest state matters).
+
+<Check
+  q="A player joins while the game is still loading. How does the game find out?"
+  options={["It doesn't; they must rejoin", "The `join` event waits in `pending` and is flushed right after `hello`", "The game polls `party.players`", "Rust resends the join"]}
+  answer={1}
+  explain="`postOrQueue` queues player events and messages until the hello has gone out."
+/>
+</Step>
+
+<Step title="Messages: shell → game">
+Every message is a plain object with a `t` field — the same tagging style as the Rust protocol.
+
+| `t` | Fields | When | The SDK… |
+|---|---|---|---|
+| (window message) `type: "hottake:connect"` | a transferred port | iframe loaded | starts the handshake |
+| `hello` | `sdk, players, settings, layout, debug, leader, tournament` | answer to `connect` | fills `party.*`, resolves `connect()` |
+| `in` | `id, b, x, y, x2, y2, c, s` | every input frame | updates that player's `InputTracker` |
+| `join` / `leave` / `reconnect` | `player` | roster change (`diffPlayers`) | updates `party.players`, emits; `leave`/`reconnect` reset the tracker |
+| `msg` | `from, data` | a phone sent `{t:"msg"}` | emits `"message"` |
+| `ping` | `n` | every 2 s after ready | replies `pong` automatically |
+| `pause` / `resume` | — | pause card | sets `party.paused`, emits |
+| `volume` | `v` (0..1) | ready, and on change | emits `"volume"` |
+| `leader` | `id` | the leader changed | sets `party.leader`, emits |
+| `debug` | `speed?, freeze?, step?` | Developer mode time controls | updates `HotTakeDebug` |
+
+<Check
+  q="Why do `leave` and `reconnect` reset that player's `InputTracker`?"
+  options={["To save memory", "A reconnected phone page starts its counters at 0; without a reset the jump could look like phantom presses", "To pause the player", "Because the seat changes"]}
+  answer={1}
+  explain="After a reset, the first frame from the new page sets the baseline instead of being compared with the old counters."
+/>
+</Step>
+
+<Step title="Messages: game → shell">
+| `t` | Fields | SDK call | The shell… |
+|---|---|---|---|
+| `connect` | `sdk` | inside `Party.connect()` | sends `hello` (once) |
+| `loading` | `p` (0..1) | `party.loading(p)` | moves the loader bar |
+| `ready` | — | `party.ready()` | hides the loader, stops the ready timer, starts the heartbeat |
+| `pong` | `n` | automatic | records `lastPong` |
+| `setController` | `layout, players` | `party.setController(…)`, `party.setTurn(…)` | sends `setLayout` to Rust → phones |
+| `send` | `to, data` | `party.send(to, data)` | rate- and size-checks, then `send` to Rust → phone(s) |
+| `end` | `scores, lowerIsBetter?, summary?` | `party.end(…)` | `endGame`: back to the lobby with results |
+| `log` | `level, text` | `party.log(…)`, errors in event handlers | prints to the console and the debug dock |
+| `debugLog` / `debugStats` / `quality` | various | debug mode only | the debug dock (ignored when debug is off) |
+
+Anything else is logged as "ignored game message" and dropped. The shell validates every field it uses: `m.layout && typeof m.layout === "object"`, `typeof m.to === "string"`, `summary` trimmed to 80 characters.
+
+<Callout kind="tip" title="Untrusted input, again">
+Treat every message from a game exactly like a packet from a phone: check its shape before using it.
+</Callout>
+
+<Check
+  type="input"
+  q="Which SDK call tells the shell to hide the loader and start the heartbeat?"
+  answer={["party.ready()", "ready()", "ready", "party.ready"]}
+  placeholder="party.…"
+  explain={'`party.ready()` posts `{ t: "ready" }`. Until then the 30 s ready timer is running.'}
+/>
+</Step>
+
+<Step title="The watchdog">
+```js
+export const READY_TIMEOUT_MS = 30000;
+export const HEARTBEAT_MS = 2000;
+export const HUNG_AFTER_MS = 5000;
+
+// in the constructor:
+this.readyTimer = setTimeout(() => this.crash("did not become ready in time"), READY_TIMEOUT_MS);
+this.beat = setInterval(() => this.heartbeat(), HEARTBEAT_MS);
+
+heartbeat() {
+  if (!this.port || !this.readyAt) return;
+  if (this.lastPong && performance.now() - this.lastPong > HUNG_AFTER_MS) return this.crash("stopped responding");
+  this.post({ t: "ping", n: ++this.pingN });
+}
+```
+
+- A game must call `ready()` within **30 s** of the frame being created, or it's unloaded.
+- After `ready`, the shell pings every **2 s**. The SDK answers on the game's main thread, so an answer proves that thread isn't stuck in an infinite loop.
+- If no pong arrived for **5 s**, the game is declared hung.
+
+`crash(reason)` calls the shell's `onCrash`: a toast ("Coin Clash stopped responding. Back to the lobby."), then `endGame(null)` — the frame is destroyed and everyone is back in the lobby. The shell also logs a "Watchdog: …" line to the debug dock; when the e2e bot runner watches the host page over DevTools (`--cdp`, Developer mode on), it fails the run if it sees that line.
+
+<Callout kind="decision" title="D12 · The SDK contract">
+Handshake, ready in 30 s, heartbeat 2 s / hung 5 s, 16 kB and 30/s send limits. [The decision](/learn/decisions#d12-the-sdk-contract-handshake-ready-watchdog-rate-limits).
+</Callout>
+
+<Check
+  q="A game gets stuck in `while (true) {}` right after a pong. Roughly how long until it's unloaded?"
+  options={["Immediately", "About 5–7 s: the first heartbeat more than 5 s after the last pong crashes it", "30 s", "Never — the game must quit itself"]}
+  answer={1}
+  explain={'Heartbeats run every 2 s; the one that finds the last pong over 5 s old calls `crash("stopped responding")`.'}
+/>
+</Step>
+
+<Step title="Send limits">
+```js
+const SEND_LIMIT_PER_SEC = 30;
+const MAX_SEND_BYTES = 16 * 1024;
+
+allowSend(to, data) {
+  let size = 0;
+  try { size = JSON.stringify(data)?.length ?? 0; } catch { return false; }
+  if (size > MAX_SEND_BYTES) return false;
+  const now = performance.now();
+  const b = this.sendBudget.get(to) ?? { windowStart: now, count: 0 };
+  if (now - b.windowStart >= 1000) [b.windowStart, b.count] = [now, 0];
+  b.count++;
+  this.sendBudget.set(to, b);
+  return b.count <= SEND_LIMIT_PER_SEC;
+}
+```
+
+A **fixed-window rate limiter** per target: at most 30 messages a second to each phone (or to `"all"`), each at most 16 kB as JSON. Data that can't become JSON (a cycle, a `BigInt`) is refused.
+
+Why so strict? Messages to phones go over the reliable WebSocket through per-phone queues of 512 frames (`hub.rs`). A game spamming 1,000 messages a second would fill every queue and get phones disconnected. The limiter stops that at the source. Rust limits the other direction too (phone → shell: 30 per second, `MSGS_PER_SEC`).
+
+<Check
+  type="input"
+  q={'A game calls `party.send("all", { toast: "hi" })` 60 times a second. How many get through each second?'}
+  answer={["30"]}
+  placeholder="a number"
+  explain="`SEND_LIMIT_PER_SEC` is 30 per target per one-second window; the rest are dropped by `allowSend`."
+/>
+</Step>
+
+<Step title="InputTracker: counters become presses">
+```js
+export class InputTracker {
+  constructor() {
+    this.raw = null;      // { b, x, y, x2?, y2?, c: [4], s, at }
+    this.lastRead = null; // counters at last read()
+  }
+  update(raw) {
+    if (!this.raw || this.lastRead === null) this.lastRead = [...raw.c];
+    this.raw = raw;
+  }
+  reset() { this.raw = null; this.lastRead = null; }
+  read(labels, now) {
+    const r = this.raw;
+    if (!r) return EMPTY_INPUT;
+    const buttons = {};
+    const pressed = {};
+    labels.forEach((label, i) => {
+      const held = Boolean(r.b & (1 << i));
+      let delta = (r.c[i] - this.lastRead[i]) & 0xff;
+      if (delta > 128) delta = 0; // went backwards: counter reset
+      buttons[label] = held;
+      if (delta > 0) pressed[label] = delta;
+    });
+    this.lastRead = [...r.c];
+    return { stick: { x: r.x, y: r.y }, stick2: { x: r.x2 ?? 0, y: r.y2 ?? 0 }, buttons, pressed, seq: r.s, ageMs: Math.max(0, now - r.at) };
+  }
+}
+```
+
+- `update` keeps only the **latest** frame. Ten frames between two game steps cost nothing — each frame is the full state.
+- On the very first frame, `lastRead` is set to the current counters, so a phone already at 57 doesn't count as 57 presses.
+- `read` computes "presses since my last read" with wrap-around (`& 0xff`). A jump over 128 means the counter went *backwards* (a new phone page starting at 0): a reset, not a flood.
+- Bits and counters become **labels** from the player's layout: `buttons.Jump`, `pressed.Jump`. A game never deals with bit numbers. `ageMs` says how old the newest frame is — useful to spot a frozen phone.
+
+<Check
+  q="Between two game steps a phone sends frames with Jump counters 10, 11, 12. The previous read saw 9. What is `pressed.Jump`?"
+  options={["1", "3", "12", "33"]}
+  answer={1}
+  explain="Only the latest frame matters: (12 − 9) & 0xff = 3. Three taps, none lost, even though two frames were overwritten."
+/>
+</Step>
+
+<Step title="Call input() once per step">
+```js
+input(playerId) {
+  const t = this._trackers.get(playerId);
+  if (!t) return EMPTY_INPUT;
+  const layout = this.layoutFor(playerId);
+  return t.read(layout.buttons ?? [], performance.now());
+}
+```
+
+`party.input(id)` calls `read` — and `read` **consumes** the presses by moving `lastRead` forward. So the rule is: *call it once per player per fixed simulation step.* A second call in the same step sees no presses, so a jump could be handled by one part of your code and missed by another.
+
+<Check
+  q="A game calls `party.input(id)` in its movement code and again in its jump code, in the same step. What goes wrong?"
+  options={["Nothing", "The second call sees no new presses, so the jump code misses taps", "The phone is disconnected", "The stick is read twice as fast"]}
+  answer={1}
+  explain="Read once per step, keep the result, and pass it to everything that needs it — `readPad` in the kit does exactly that."
+/>
+</Step>
+
+<Step title="Recap: one tap, end to end">
+You can now follow a jump all the way. Step through it again — this time you know every hop:
+
+<TapJourney />
+
+1. **Rust** forwards the packet with its seat: `Hub::forward_input` → `pkt.shell_frame(seat)` → the shell WebSocket.
+2. **host-link.js**: binary frame → `decodeShellInput(ev.data)` → `{ seat, seq, buttons, x, y, x2, y2, presses }` → `onInput(frame)`.
+3. **app.js `onInput`**: seat → player via the room snapshot; dropped while paused → `state.frame.input(p.id, f)`.
+4. **game-frame.js `input`**: renames to short keys and posts on the port: `{ t: "in", id, b: f.buttons, x: f.x, y: f.y, x2, y2, c: f.presses, s: f.seq }`.
+5. **screen-sdk.js `_onMessage`**, case `"in"`: finds or creates the player's `InputTracker` and calls `update({ …, at: performance.now() })`.
+6. **The game's step** calls `party.input(id)` → `InputTracker.read(labels)` → `pressed.Jump === 1`.
+
+Keyboard, gamepad and bot players join this chain at step 4 (Module 10).
+
+<Callout kind="decision" title="D8 · Press counters">
+`InputTracker.read` turns wrapping counters into `pressed` counts. [The decision](/learn/decisions#d8-press-counters-so-a-tap-is-never-lost).
+</Callout>
+
+<Check
+  q="Where do keyboard, gamepad and bot players enter this chain?"
+  options={["At Rust's `forward_input`", "At `decodeShellInput`", "At `GameFrame.input` (step 4)", "Inside the game"]}
+  answer={2}
+  explain="Local players never touch Rust: the shell builds a phone-shaped frame and calls `state.frame.input` directly."
+/>
+</Step>
+
+<Step title="The rest of the API">
+- `party.setController(layout, { players })` — a layout for everyone (clears per-player layouts) or only the listed players. The SDK remembers it so `input()` maps bits to the right labels.
+- `party.setTurn(activeId, { active, waiting })` — a helper on top: the active player gets `active` with a "Your turn" banner; everyone else gets `waiting` with "Ana's turn" and `dim: true`.
+- `party.send(to, data)` — to a player id or `"all"`. `{ toast: "…" }` shows a toast on the phone, `{ buzz: true }` vibrates it.
+- `party.end({ scores, lowerIsBetter, summary })` — scores by player id; `lowerIsBetter` for golf or race times; `summary` an optional headline of at most 80 characters ("Survived all 5 nights").
+- `party.on(event, fn)` returns an unsubscribe function. `_emit` wraps each handler in `try`/`catch` and reports errors with `log`, so one buggy handler can't break the SDK.
+
+<Check
+  q="A mini-golf game wants the fewest strokes to win. What should it pass to `party.end`?"
+  options={["Negative scores", "`{ scores, lowerIsBetter: true }`", "`{ scores, summary: \"low wins\" }`", "Scores sorted ascending"]}
+  answer={1}
+  explain="`lowerIsBetter: true` tells the shell (and the tournament) to rank the smallest score first."
+/>
+</Step>
+
+<Step title="Debug mode">
+When `hello` says `debug: true` (Developer mode), `_installDebug`:
+
+- wraps `console.warn`/`console.error` and listens for uncaught errors and unhandled rejections, forwarding them to the dock — at most 50 lines a second, the rest summarised as "… N lines dropped";
+- samples frame times and posts `debugStats` every 500 ms;
+- creates `globalThis.HotTakeDebug = { speed, frozen, steps, stepCost }`, which the kit's game loop reads to run slow motion, freeze and single-step (Module 12).
+
+With debug off, nothing is wrapped: no cost for normal play.
+
+<Callout kind="decision" title="D4 · The host never runs game logic">
+The SDK is engine-agnostic: any page that imports it is a game. [The decision](/learn/decisions#d4-the-host-never-runs-game-logic).
+</Callout>
+
+<Check
+  q="Developer mode is off. What does the SDK wrap or post for debugging?"
+  options={["Only console.error", "Frame stats every 500 ms", "Nothing at all", "Everything, but hidden"]}
+  answer={2}
+  explain="`_installDebug` only runs when hello says `debug: true`. `party.log` still always reaches the host."
+/>
+</Step>
+
+<Step title="Try it: write a game from scratch">
+<Task id="read-starter" title="Read the starter">
+Open [templates/starter](gh:templates/starter): `manifest.json`, `index.html`, `main.js` and the README. It's the official "new game" template (Options › Developer › New game template). Find the `ready()` call, the `party.input` call (via `readPad`) and the `end()` call.
+</Task>
+
+<Task id="stick-dots" title="Write Stick Dots">
+Make a folder outside the repo, for example `C:\games\stick-dots`, with four files.
+
+`manifest.json`:
+
+```json
+{ "id": "stick-dots", "name": "Stick Dots", "tagline": "Move your dot, mash Jump.", "tags": ["test"],
+  "version": "1.0.0", "sdk": "1", "entry": "index.html", "cover": "cover.svg",
+  "players": { "min": 1, "max": 8 },
+  "controller": { "layout": "gamepad", "stick": "joystick", "buttons": ["Jump"] } }
+```
+
+`cover.svg` (the manifest rules require a cover that exists):
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 90"><rect width="160" height="90" fill="#223"/><circle cx="80" cy="45" r="20" fill="#ff5d73"/></svg>
+```
+
+`index.html`:
+
+```html
+<!doctype html>
+<html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;background:#111}canvas{width:100%;height:100%}</style></head>
+<body><canvas id="c" width="1600" height="900"></canvas><script type="module" src="./main.js"></script></body></html>
+```
+
+`main.js`:
+
+```js
+import { Party } from "/sdk/screen-sdk.js";
+
+const party = await Party.connect();
+const ctx = document.getElementById("c").getContext("2d");
+const dots = new Map(); // id -> { name, color, x, y, jumps }
+
+const add = (p) => { if (!dots.has(p.id)) dots.set(p.id, { name: p.name, color: p.color, x: 800, y: 450, jumps: 0 }); };
+party.players.filter((p) => p.connected).forEach(add);
+party.on("join", add);
+party.on("reconnect", add);
+party.setController({ type: "gamepad", stick: "joystick", buttons: ["Jump"] });
+party.ready();
+
+let timeLeft = 30;
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (!party.paused && timeLeft > 0) {
+    timeLeft -= dt;
+    for (const [id, d] of dots) {
+      const i = party.input(id);            // once per player per update: it consumes presses
+      d.x = Math.max(0, Math.min(1600, d.x + i.stick.x * 600 * dt));
+      d.y = Math.max(0, Math.min(900, d.y + i.stick.y * 600 * dt));
+      d.jumps += i.pressed.Jump ?? 0;       // can be 2+ if two taps landed between frames
+    }
+    if (timeLeft <= 0) party.end({ scores: Object.fromEntries([...dots].map(([id, d]) => [id, d.jumps])) });
+  }
+  ctx.fillStyle = "#111"; ctx.fillRect(0, 0, 1600, 900);
+  ctx.font = "32px sans-serif"; ctx.fillStyle = "#fff"; ctx.fillText(`${Math.ceil(Math.max(0, timeLeft))}`, 780, 50);
+  for (const d of dots.values()) {
+    ctx.fillStyle = d.color; ctx.beginPath(); ctx.arc(d.x, d.y, 30, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.fillText(`${d.name}: ${d.jumps}`, d.x - 40, d.y - 45);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+```
+
+Load it: start the host, open **Options › Developer**, switch **Developer mode** on, paste the folder path into **Dev folder** and press **Load**. The game appears on the shelf tagged "Dev". Join with a phone and play. Edit `main.js` (change the dot size) and save: the game reloads by itself within a second.
+
+This game updates once per *display* frame, not at a fixed step. Module 12 explains why real HotTake games use the kit's fixed-timestep loop instead.
+</Task>
+</Step>
+
+<Step title="Try it: break the contract">
+<Task id="break-watchdog" title="Break the watchdog">
+In Stick Dots, add `if (timeLeft < 20) while (true) {}` inside `frame`. Play. How long until the toast appears, and what does it say? Which constant set that time? (Remove the line.)
+</Task>
+
+<Task id="forget-ready" title="Forget ready()">
+Comment out `party.ready()`. What happens, and after how long?
+</Task>
+
+<Task id="spam-phones" title="Spam the phones">
+Add `party.send("all", { toast: "hi" })` inside the loop (60 times a second). How many toasts get through per second? Which function in `game-frame.js` decided?
+</Task>
+
+<Task id="open-directly" title="Open a game directly">
+Visit `http://127.0.0.1:47802/games/coin-clash/index.html` in a browser tab. Open the console. After about 10 s, what error do you see, and which line of the SDK produced it?
+</Task>
+
+<Task id="trace-from-memory" title="Trace it from memory">
+Without looking, write the six steps of "Recap: one tap, end to end", with file and function names.
+</Task>
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "What does `sandbox=\"allow-scripts allow-same-origin\"` allow? (Pick all that apply.)", type: "multi", options: ["Running JavaScript", "Keeping its own origin (localStorage, module imports, fetching its own files)", "Navigating the top window", "Opening popups"], answer: [0, 1], explain: "Everything not listed stays blocked: top navigation, popups, forms, dialogs." },
+    { q: "Why does HotTake hand over a MessagePort instead of using `window.postMessage` for every message?", options: ["Ports are faster to serialise", "A port is a private pipe only its two holders can use; window messages can come from and be seen by any frame", "postMessage can't carry objects", "Ports work across machines"], answer: 1, explain: "And the target-origin argument makes sure the port only reaches a frame still on the games origin." },
+    { q: "Which checks does `Party.connect()` make on the window message? (Pick all that apply.)", type: "multi", options: ["`ev.source === window.parent`", "`ev.data.type === \"hottake:connect\"`", "A port is attached (`ev.ports[0]`)", "The game's manifest id"], answer: [0, 1, 2], explain: "From the embedding page, the right type, and a port." },
+    { q: "A player joins while the game is loading. What makes sure the game hears about it?", options: ["The game reloads", "`postOrQueue` puts the event in `pending`, flushed right after `hello`", "Rust delays the join", "The phone resends hello"], answer: 1, explain: "Pauses during loading are remembered the same way (`wantPaused`)." },
+    { q: "Match the watchdog numbers: which is the time after which a silent game is declared hung?", type: "input", answer: ["5", "5 s", "5s", "5 seconds", "5000", "5000 ms"], placeholder: "seconds", explain: "30 s to call ready(), a ping every 2 s, hung after 5 s without a pong." },
+    { q: "Why does the SDK limit `send` to 30 messages per second per target?", options: ["Phones can't draw faster", "Messages go over the reliable WebSocket through 512-frame queues; a spamming game could fill them and get phones disconnected", "To save the laptop's battery", "JSON is slow"], answer: 1, explain: "30/s is plenty for game messages; 16 kB keeps each one small." },
+    { q: "The SDK last read Jump counter 12. The next frame (a freshly reloaded phone page) says 0. What does `pressed.Jump` report?", options: ["244", "12", "0 — a jump over 128 is treated as a counter reset", "-12"], answer: 2, explain: "(0 − 12) & 0xff = 244 > 128, so it's a reset: 0 presses, and `lastRead` becomes 0." },
+    { q: "What's wrong with this game step?", code: "function step() {\n  for (const p of players) {\n    if (party.input(p.id).pressed.Jump) jump(p);\n    move(p, party.input(p.id).stick.x);\n  }\n}", options: ["Nothing", "`party.input` is called twice per player per step; it consumes presses, so the second call can't see them — read once and reuse the result", "`stick.x` should be `stick.y`", "`pressed.Jump` is a boolean"], answer: 1, explain: "Here the jump is read first so it works by luck; any later reader of `pressed` would see nothing. Read once per step." },
+  ]}
+/>
+</Step>

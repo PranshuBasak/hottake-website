@@ -1,0 +1,623 @@
+export const meta = { title: "Rust for this project", description: "Cargo, ownership, enums, Result, traits, closures and shared state — taught through the host core's own code.", module: 2, hours: 12, order: 2 };
+
+<Step title="Why would a party game need Rust?">
+The host core is a server that runs for a whole party, reads bytes from eight strangers' phones, and must never crash or stutter. That job description is why it's Rust.
+
+- **Memory safety without a garbage collector**: no crashes from dangling pointers, no GC pauses in the middle of a game.
+- **The compiler checks thread safety**: sharing the room between many connections can't silently race.
+- **Fast**: input forwarding costs a few percent of one core.
+
+Rust's reputation for being hard comes mostly from three ideas — **ownership, borrowing and the type system**. This module teaches them through code you'll read again in Modules 04–07. Keep [The Rust Book](https://doc.rust-lang.org/book/) chapters 1–10 and 16 open alongside.
+
+<Callout kind="decision" title="D3 · Rust for the host core">
+And WebRTC ends in Rust, not in the WebView. [Read the decision](/learn/decisions#d3-rust-for-the-host-core).
+</Callout>
+
+<Check
+  type="multi"
+  q="Which properties made Rust the choice for the host core? (Pick all that apply.)"
+  options={["No garbage-collector pauses", "Compiler-checked thread safety", "It runs game logic faster than JavaScript", "Safe handling of untrusted input without memory bugs"]}
+  answer={[0, 1, 3]}
+  explain="The host never runs game logic — games stay in JavaScript. Rust is there for safety and steadiness."
+/>
+</Step>
+
+<Step title="Cargo and the workspace">
+**rustup** installs the compiler (on Windows, the MSVC toolchain). **Cargo** builds, tests, runs and downloads dependencies — called **crates** — from [crates.io](https://crates.io).
+
+The root [Cargo.toml](gh:Cargo.toml) defines a **workspace**: several crates built together, sharing one `Cargo.lock` and one `target/` folder.
+
+```toml
+[workspace]
+resolver = "2"
+members = ["crates/host-core", "apps/desktop/src-tauri"]
+exclude = ["vendor/webrtc-sctp"]
+
+[workspace.package]
+edition = "2021"
+version = "0.3.0"
+license = "MIT"
+```
+
+Two members: `host-core` (a **library** plus a small binary) and the Tauri app (a **binary** that depends on the library). The split matters: the server logic has no idea it runs inside a desktop app, so it also runs headless in tests.
+
+<Check
+  q="Why is `host-core` a library crate instead of living inside the Tauri app?"
+  options={["Libraries compile faster", "The same core runs headless (dev server, tests) and inside the desktop app", "Tauri can't contain Rust code", "Cargo needs at least two crates"]}
+  answer={1}
+  explain="One library, several thin front doors: the desktop app, `hottake-server` and the integration tests all call `host_core::start`."
+/>
+</Step>
+
+<Step title="Dependencies and features">
+[crates/host-core/Cargo.toml](gh:crates/host-core/Cargo.toml) lists dependencies with **features** — optional parts of a crate you switch on:
+
+```toml
+axum = { version = "0.8", features = ["ws"] }            # WebSocket support on
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync", "time", ...] }
+webrtc = "=0.17.3"                                        # "=" pins this exact version
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+
+[target.'cfg(windows)'.dependencies]                      # only when compiling for Windows
+windows-sys = { version = "0.61", features = [...] }
+
+[dev-dependencies]                                        # only for tests
+tokio-tungstenite = "0.30"
+```
+
+Why pin `webrtc` with `=`? Because the project **patches** one of its sub-crates: the root `Cargo.toml` has `[patch.crates-io] webrtc-sctp = { path = "vendor/webrtc-sctp" }`, and the fix only fits that exact version.
+
+<Callout kind="decision" title="D17 · Patch a dependency instead of waiting">
+A parser bug made phone ping creep from 20 ms to 250 ms+. [The story](/learn/decisions#d17-patch-a-dependency-instead-of-waiting).
+</Callout>
+
+<Check
+  q="What does `[dev-dependencies]` mean for `tokio-tungstenite`?"
+  options={["It's only built on developer machines", "It's only compiled for tests, not into the shipped binary", "It's optional at runtime", "It's downloaded from a dev registry"]}
+  answer={1}
+  explain="The integration tests use it as a WebSocket client; the app itself never needs it."
+/>
+</Step>
+
+<Step title="Build profiles and the commands you'll use">
+The root file also tunes **build profiles**:
+
+```toml
+[profile.dev]
+debug = "line-tables-only"      # line numbers for our code: enough for panics and backtraces
+[profile.dev.package."*"]
+debug = false                   # no debug info for dependencies: target/debug went from ~20 GB to a few GB
+[profile.release]
+lto = "thin"                    # link-time optimisation: smaller, faster exe
+```
+
+Commands (from the app repo root). `-p` picks a package in the workspace; `clippy` is the linter that suggests more idiomatic code.
+
+```powershell
+cargo build -p host-core
+cargo test -p host-core
+cargo run -p host-core --bin hottake-server
+cargo clippy -p host-core
+```
+
+<Task id="build-and-test" title="Build and test">
+Run `cargo test -p host-core`. How many tests pass? Then run `cargo test -p host-core room` — the name filter — and count again.
+</Task>
+
+<Check
+  q={'What does `debug = false` for `[profile.dev.package."*"]` buy?'}
+  options={["Faster runtime code", "No debug info for dependencies, so debug builds are a few GB instead of ~20 GB", "Release builds without symbols", "It disables tests for dependencies"]}
+  answer={1}
+  explain="Our own crates keep line tables for backtraces; dependencies carry none."
+/>
+</Step>
+
+<Step title="Values and integer types">
+```rust
+pub const MAX_PLAYERS: usize = 8;                         // a compile-time constant
+pub const RECONNECT_HOLD: Duration = Duration::from_secs(60);
+pub const COLORS: [&str; MAX_PLAYERS] = ["#ff5d73", "#3ec1ff", /* … */];  // fixed-size array of 8 strings
+```
+
+(from [room.rs](gh:crates/host-core/src/room.rs))
+
+- Variables are **immutable by default**: `let x = 5;`. Write `let mut x = 5;` to allow changes. You can see at a glance what can change.
+- Integer types say their size and sign: `u8` (0–255), `i8` (−128–127), `u16`, `u32`, `u64`, `usize` (lengths and indexes). The input packet uses exactly these: `seq: u16`, `buttons: u8`, `stick_x: i8`.
+- Casting is explicit: `self.stick_x as u8` reinterprets the signed byte as unsigned for sending.
+- **Two string types:** `String` is owned and growable; `&str` is a borrowed view into string data. `&'static str` lives for the whole program, like the literals in `COLORS`.
+
+<Check
+  q="Which type would you use for a value from −127 to 127, like a stick axis?"
+  options={["`u8`", "`i8`", "`u16`", "`usize`"]}
+  answer={1}
+  explain="`i8` is a signed byte: −128 to 127. `u8` has no negatives."
+/>
+</Step>
+
+<Step title="Reading a function: clean_name">
+```rust
+pub fn clean_name(raw: &str, seat: u8) -> String {
+    let name: String = raw.trim().chars().filter(|c| !c.is_control()).take(NAME_MAX_CHARS).collect();
+    if name.is_empty() {
+        format!("Player {}", seat + 1)
+    } else {
+        name
+    }
+}
+```
+
+Read it slowly:
+
+- It **borrows** a `&str` (it only needs to look) and **returns** an owned `String` (a new value).
+- `.chars().filter(…).take(16).collect()` is an **iterator chain**, like JavaScript's array methods but lazy and without temporary arrays. `collect()` builds the type you asked for.
+- `|c| !c.is_control()` is a **closure** — Rust's arrow function.
+- The `if`/`else` is an **expression**: its value is the return value. No `return`, no `;` on the last line. A trailing `;` would turn it into a statement and the function would return nothing.
+- `format!` is a **macro** (the `!` says so), like a template literal.
+
+<Check
+  q="What would happen if you added `;` after `name` in the else branch?"
+  options={["Nothing changes", "The branch would evaluate to `()` instead of the String, and it wouldn't compile", "The function would return an empty string", "It would panic at runtime"]}
+  answer={1}
+  explain="With `;` the block's value is `()` (unit), which doesn't match the declared `String` return type — a compile error."
+/>
+</Step>
+
+<Step title="Ownership: one owner per value">
+Rust has no garbage collector. Every value has exactly one **owner**; when the owner goes out of scope, the value is freed. The rules ([Rust Book ch. 4](https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html)):
+
+1. Each value has one owner.
+2. Assigning or passing a value **moves** it: the old name can no longer be used.
+3. You can **borrow** instead: `&value` (shared, read-only — any number at once) or `&mut value` (exclusive, read-write — one at a time, and no shared borrows meanwhile).
+
+<Task id="ownership-puzzle" title="Ownership puzzle">
+Why doesn't this compile? Fix it two ways: once by borrowing, once by cloning.
+
+```rust
+let name = String::from("Ann");
+let a = name;
+println!("{name}");
+```
+</Task>
+
+<Check
+  q="After `let a = name;` where `name` is a `String`, what can you still do with `name`?"
+  options={["Read it, but not change it", "Nothing — it was moved into `a`", "Change it, because `a` is a copy", "Use it until `a` is dropped"]}
+  answer={1}
+  explain="`String` isn't `Copy`, so assignment moves ownership. `let a = &name;` (borrow) or `name.clone()` keeps `name` usable."
+/>
+</Step>
+
+<Step title="Borrowing: &self and &mut self">
+See ownership in `Room`'s methods:
+
+```rust
+impl Room {
+    pub fn players(&self) -> &[Player] { &self.players }            // borrow the room, return a borrowed slice
+    pub fn player(&self, id: &str) -> Option<&Player> {              // read-only lookup
+        self.players.iter().find(|p| p.id == id)
+    }
+    fn player_mut(&mut self, id: &str) -> Option<&mut Player> {      // exclusive borrow to change a player
+        self.players.iter_mut().find(|p| p.id == id)
+    }
+    pub fn rename(&mut self, id: &str, name: &str) -> bool { /* changes self → needs &mut self */ }
+}
+```
+
+`&self` means "I only read the room"; `&mut self` means "I change it". The compiler enforces that while someone holds `&mut`, nobody else can even read. **That one rule is what makes data races impossible.**
+
+<Check
+  type="multi"
+  q="Which `Room` methods must take `&mut self`? (Pick all that apply.)"
+  options={["`players()`", "`rename()`", "`player()`", "`player_mut()`"]}
+  answer={[1, 3]}
+  explain="Anything that changes the room — or hands out a mutable reference into it — needs exclusive access."
+/>
+</Step>
+
+<Step title="Why so many clones?">
+From `Room::admit`:
+
+```rust
+return Ok(Admitted { player_id: p.id.clone(), seat: p.seat, name: p.name.clone(), reconnected: true });
+```
+
+`p` is a `&mut Player` borrowed from the room. `Admitted` must **own** its strings (it outlives the borrow), so the code makes copies. `seat` is a `u8`, which is `Copy` — small values copy automatically — so no `.clone()` there.
+
+Another ownership trick, from `rotate_credentials`:
+
+```rust
+let old = std::mem::take(&mut self.code);   // move the String out, leave an empty one in its place
+self.code = loop {
+    let c = random_code();
+    if c != old { break c; }                // a loop can return a value with `break value`
+};
+```
+
+`std::mem::take` lets you move out of a field you only have `&mut` access to, by swapping in a default.
+
+<Check
+  q="Why does `seat` need no `.clone()` while `name` does?"
+  options={["`seat` is smaller than 4 bytes", "`u8` is `Copy`; `String` is not and must be cloned to be owned twice", "`name` is private", "`seat` is a reference"]}
+  answer={1}
+  explain="`Copy` types duplicate implicitly. A `String` owns heap memory, so duplicating it is explicit."
+/>
+</Step>
+
+<Step title="Structs and privacy">
+**Structs** group named fields. `impl` blocks add methods; `Self` means "this type".
+
+```rust
+pub struct Room { pub code: String, pub key: String, players: Vec<Player> }  // `players` is private
+impl Room {
+    pub fn new(code: String, key: String) -> Self {
+        Self { code, key, players: Vec::new() }   // field shorthand, like JS { code, key }
+    }
+}
+```
+
+Fields without `pub` are private to the module. Nobody outside `room.rs` can push into `players` directly; they must go through `admit` or `add`, which enforce the rules (one player per seat, no shared colours). **Encapsulation by privacy.**
+
+<Check
+  q="Code in `hub.rs` wants to add a player. What can it do?"
+  options={["`room.players.push(p)`", "Call `room.admit(…)` or `room.add(…)`", "Edit `room.code` to make space", "Nothing — rooms are read-only"]}
+  answer={1}
+  explain="`players` is private, so the only way in is through methods that keep the rules."
+/>
+</Step>
+
+<Step title="Enums that carry data">
+Rust enums are much stronger than in most languages: each variant can carry its own data. This is the most important Rust feature in HotTake.
+
+```rust
+// room.rs — a simple enum
+pub enum Path { WebSocket, WebRtc, Local }
+
+// protocol.rs — variants with data
+pub enum Packet { Ping, Input(InputPacket), Invalid }
+
+// protocol.rs — variants with named fields (one per phone message type)
+pub enum PhoneIn {
+    Hello { name: String, player_id: Option<String>, key: Option<String>, code: Option<String> },
+    RtcOffer { sdp: String },
+    Rtt { ms: u32 },
+    Start,
+    Pause,
+    // …
+}
+```
+
+A `PhoneIn` value is *exactly one* of these shapes, and each shape carries only the fields that make sense for it. There's no "hello message with a stray sdp field".
+
+<Check
+  q="Which value is a valid `Packet`?"
+  options={["`Packet::Ping(seq)`", "`Packet::Input(pkt)` where `pkt` is an `InputPacket`", "`Packet::Invalid { reason }`", "`Packet::Input`"]}
+  answer={1}
+  explain="`Ping` and `Invalid` carry nothing; `Input` must carry an `InputPacket`."
+/>
+</Step>
+
+<Step title="match is exhaustive">
+**`match`** takes a value apart by its shape. The compiler checks you handled every variant, so adding a message type makes every `match` that forgot it fail to compile.
+
+```rust
+// protocol.rs
+pub fn classify(buf: &[u8]) -> Packet {
+    match buf.first() {
+        Some(&PKT_PING) if buf.len() == PING_LEN => Packet::Ping,        // pattern + guard
+        Some(&PKT_INPUT) | Some(&PKT_INPUT2) => InputPacket::decode(buf).map_or(Packet::Invalid, Packet::Input),
+        _ => Packet::Invalid,                                            // everything else
+    }
+}
+```
+
+A tuple match from `InputPacket::decode` checks type byte and length at once:
+
+```rust
+let stick2 = match (buf.first(), buf.len()) {
+    (Some(&PKT_INPUT), INPUT_LEN) => None,
+    (Some(&PKT_INPUT2), INPUT2_LEN) => Some((buf[6] as i8, buf[7] as i8)),
+    _ => return None,                     // wrong type/length combination: not a valid packet
+};
+```
+
+<Task id="break-the-compiler" title="Break the compiler on purpose">
+In `room.rs`, temporarily add a variant `Spectator` to `enum Path`. Run `cargo build -p host-core` and read every error — each is a `match` that no longer covers all cases. Undo the change.
+</Task>
+
+<Check
+  q="What does `_ => Packet::Invalid` catch in `classify`?"
+  options={["Only empty buffers", "Every first byte / length combination not matched above", "Pings with the wrong length only", "Nothing; it's dead code"]}
+  answer={1}
+  explain="Empty buffers, unknown types and a ping of the wrong length all land there. Without it the match wouldn't be exhaustive."
+/>
+</Step>
+
+<Step title="A state machine written as a match">
+In [phone.rs](gh:crates/host-core/src/phone.rs), `handle_phone` matches on **two things at once** — the message and whether the phone has joined:
+
+```rust
+match (parsed, joined.as_ref()) {
+    (PhoneIn::Hello { name, player_id, key, code }, None) => { /* only before joining */ }
+    (PhoneIn::RtcOffer { sdp }, Some(j)) => { /* only after joining */ }
+    // …
+    _ => { invalid.fetch_add(1, Ordering::Relaxed); }    // anything out of order counts as invalid
+}
+```
+
+Illegal combinations — an offer before hello, a second hello — fall to `_` automatically.
+
+Other pattern forms you'll meet:
+
+```rust
+if let Some(id) = req.player_id.as_deref() { /* runs only if there is an id */ }
+let Some(mine) = self.player(id).map(|p| p.color()) else { return };   // let-else: bail out early
+matches!(action.as_str(), "restart" | "skip")                         // true/false pattern test
+```
+
+<Check
+  q="A phone sends `rtcOffer` before it has sent `hello`. Which arm handles it?"
+  options={["The `RtcOffer` arm", "The `Hello` arm", "The `_` arm: it's counted as invalid", "None — it panics"]}
+  answer={2}
+  explain="The `RtcOffer` arm requires `Some(j)` (joined). Before hello, `joined` is `None`, so only `_` matches."
+/>
+</Step>
+
+<Step title="Option and Result instead of null and exceptions">
+Rust has no `null` and no exceptions:
+
+- `Option<T>` is `Some(value)` or `None`. `Room::player` returns `Option<&Player>`.
+- `Result<T, E>` is `Ok(value)` or `Err(error)`. `Room::admit` returns `Result<Admitted, Reject>` — either you're in, or here's exactly why not (`BadKey`, `Full`, `TooManyAttempts`).
+
+The compiler won't let you use the value without handling the other case. Common helpers:
+
+```rust
+p.map(|p| p.name.clone()).unwrap_or_default()       // Option: transform, or use the type's default
+self.color_override.unwrap_or(COLORS[self.seat as usize])
+self.free_seat()?                                    // `?` in a fn returning Option: return None early
+self.add(&req.name, path).ok_or(Reject::Full)        // Option → Result
+```
+
+<Check
+  q="`self.add(…)` returns `Option<Admitted>`. What does `.ok_or(Reject::Full)` turn `None` into?"
+  options={["`Ok(Reject::Full)`", "`Err(Reject::Full)`", "A panic", "`None`"]}
+  answer={1}
+  explain="`ok_or` maps `Some(x)` to `Ok(x)` and `None` to `Err(the given error)`."
+/>
+</Step>
+
+<Step title="The ? operator and anyhow">
+**`?`** means: "if this is an error, return it from my function now; otherwise give me the value". From `start` in [lib.rs](gh:crates/host-core/src/lib.rs):
+
+```rust
+pub async fn start(config: Config) -> Result<Running> {           // anyhow::Result
+    let http = TcpListener::bind((bind_ip, config.http_port))
+        .await
+        .with_context(|| format!("could not open port {} (is HotTake already running?)", config.http_port))?;
+    let http_addr = http.local_addr()?;
+    // …
+}
+```
+
+`anyhow` is a crate for application errors: any error converts into `anyhow::Error`, and `.with_context(…)` adds a human sentence. That sentence ends up on the error page the desktop app shows when the port is taken (Module 13).
+
+<Check
+  q="`TcpListener::bind` fails because port 47801 is taken. What does `start` return?"
+  options={["It panics", "`Err` with the message \"could not open port 47801 (is HotTake already running?)\" plus the OS error", "`Ok` with a fallback port", "It retries forever"]}
+  answer={1}
+  explain="`with_context` wraps the OS error with a readable sentence, and `?` returns it to the caller."
+/>
+</Step>
+
+<Step title="When unwrap is allowed">
+**`unwrap()`** and **`expect()`** take the value or **panic** (crash the thread). HotTake uses them only where failure means a bug, not a situation:
+
+- `serde_json::to_string(msg).expect("serialize")` — these types always serialize.
+- `self.room.lock().unwrap()` — a mutex is only "poisoned" if another thread already panicked while holding it.
+
+**Never `unwrap()` input from a phone.** A phone can send anything at all; bad input is a normal situation that must be handled.
+
+<Check
+  type="multi"
+  q="Where is `unwrap()` / `expect()` acceptable in HotTake? (Pick all that apply.)"
+  options={["Locking the room mutex", "Parsing a phone's JSON message", "Serialising a message type that always serialises", "Decoding a phone's binary packet"]}
+  answer={[0, 2]}
+  explain="Phone input — JSON or binary — must be handled with `match`/`Option`, never unwrapped."
+/>
+</Step>
+
+<Step title="Derives and Serde">
+A **trait** is an interface: methods a type promises to have. You mostly meet traits through **derive**, which writes the code for you:
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct InputPacket { pub seq: u16, pub buttons: u8, /* … */ }
+```
+
+`Debug` → printable with `{:?}`; `Clone` → `.clone()`; `Copy` → copies implicitly; `PartialEq`/`Eq` → `==` (needed by `assert_eq!`); `Default` → all zeros.
+
+**Serde** uses traits too. Derives plus attributes shape the JSON:
+
+```rust
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(tag = "t", rename_all = "camelCase")]
+pub enum PhoneIn {
+    #[serde(rename_all = "camelCase")]
+    Hello { name: String, player_id: Option<String>, key: Option<String>, code: Option<String> },
+    // …
+}
+```
+
+So `{"t":"hello","name":"Ann","playerId":"p1","key":null,"code":"ABCD"}` becomes `PhoneIn::Hello { … }`: the `t` field picks the variant, and `player_id` is spelled `playerId` in JSON. Module 04 covers every message.
+
+<Task id="serde-scratch" title="Serde in a scratch crate">
+Outside the repo: `cargo new --bin serde-play`, add `serde = { version = "1", features = ["derive"] }` and `serde_json = "1"`, and parse `{"t":"rtt","ms":42}` into your own two-variant enum with `#[serde(tag = "t", rename_all = "camelCase")]`. Print it with `{:?}`. Delete the folder afterwards.
+</Task>
+
+<Check
+  q="Which derive lets you compare two `InputPacket`s with `assert_eq!`?"
+  options={["`Debug` only", "`PartialEq` (plus `Debug` to print a failure)", "`Clone`", "`Default`"]}
+  answer={1}
+  explain="`assert_eq!` needs `==` (`PartialEq`) and prints both sides on failure (`Debug`)."
+/>
+</Step>
+
+<Step title="Traits by hand, and generics">
+You can implement a trait yourself. `Config` in lib.rs implements `Debug` manually, so it can print `on_fullscreen: true` instead of trying to print a closure (closures have no `Debug`):
+
+```rust
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config").field("http_port", &self.http_port)
+            .field("on_fullscreen", &self.on_fullscreen.is_some()) /* … */ .finish()
+    }
+}
+```
+
+**Generics** let one function serve many types. `fn asset<E: RustEmbed>(path: &str)` in [http.rs](gh:crates/host-core/src/http.rs) works for any embedded folder type `E` that implements the `RustEmbed` trait: the web files, the game files, the starter template.
+
+<Check
+  q="Why does `Config` implement `Debug` by hand instead of deriving it?"
+  options={["Derive is slower", "Some fields are closures, which have no `Debug`; it prints whether they're set instead", "To hide the port number", "Derive doesn't work on structs"]}
+  answer={1}
+  explain="The hooks are `Arc<dyn Fn…>` closures. The manual impl prints `is_some()` for them."
+/>
+</Step>
+
+<Step title="Closures as values: dependency injection">
+The desktop app gives the host core callbacks, like "make the window fullscreen". In [hub.rs](gh:crates/host-core/src/hub.rs):
+
+```rust
+pub type FullscreenHook = Arc<dyn Fn(bool) + Send + Sync>;
+```
+
+Read it right to left: a function taking a `bool` (`Fn(bool)`), whose concrete type is hidden (`dyn` = "some type implementing this trait"), safe to send to and share between threads (`Send + Sync`), shared by reference counting (`Arc`). The desktop app creates one in [main.rs](gh:apps/desktop/src-tauri/src/main.rs):
+
+```rust
+on_fullscreen: Some(std::sync::Arc::new(move |on| {
+    if let Some(w) = handle.get_webview_window("main") { let _ = w.set_fullscreen(on); }
+})),
+```
+
+`move` makes the closure take ownership of `handle` (it must outlive the setup function). This is **dependency injection**: host-core knows nothing about Tauri; it just calls whatever function it was given.
+
+<Check
+  type="order"
+  q="Read `Arc<dyn Fn(bool) + Send + Sync>` from the inside out. Put the meanings in order."
+  items={["`Fn(bool)`: a function taking a bool", "`dyn`: its exact type is hidden", "`Send + Sync`: usable from any thread", "`Arc`: shared, reference-counted"]}
+  explain="A shared, reference-counted pointer to some thread-safe function that takes a bool."
+/>
+</Step>
+
+<Step title="Arc, Mutex and atomics">
+The host handles many phones at once on several threads (Tokio, Module 06). They all need the same room. Rust won't compile unsafe sharing, so you use these ([Rust Book ch. 16](https://doc.rust-lang.org/book/ch16-00-concurrency.html)):
+
+| Tool | What it does | In HotTake |
+|---|---|---|
+| `Arc<T>` | Shared ownership, freed when the last owner drops. Thread-safe. | `Arc<Hub>` cloned into every connection task |
+| `Mutex<T>` | One thread at a time; `lock()` waits its turn | `room: Mutex<Room>`, `phones: Mutex<HashMap<…>>` |
+| `AtomicU64` / `AtomicU32` | A number threads update without a lock | `next_conn`, the `invalid` packet counter |
+
+```rust
+pub fn next_conn_id(&self) -> u64 {
+    self.next_conn.fetch_add(1, Ordering::Relaxed)   // add 1, return the old value — atomically
+}
+
+hub.room.lock().unwrap().set_rtt(&j.player_id, ms);  // lock, call, unlock at the end of the line
+```
+
+`lock()` returns a **guard**; the mutex unlocks when the guard is dropped. Cleanup tied to scope (**RAII**) means you can't forget to unlock.
+
+<Check
+  q="When does the mutex unlock in `hub.room.lock().unwrap().set_rtt(…);`?"
+  options={["Never, until you call `unlock()`", "When the temporary guard is dropped at the end of the statement", "When the function returns", "After one second"]}
+  answer={1}
+  explain="The guard is a temporary; it's dropped at the `;`, and dropping it unlocks."
+/>
+</Step>
+
+<Step title="Two lock rules that prevent deadlock">
+Written at the top of hub.rs:
+
+- "Locks are std mutexes held only for short, non-async sections." **Never hold a lock across `.await`.**
+- "Lock order when two are needed: `phones` before `room`."
+
+Why the order? If one function took `room` then `phones`, and another took `phones` then `room`, two threads could each hold one lock and wait forever for the other — a **deadlock**. One fixed order makes that impossible.
+
+Notice the explicit `drop(phones);` in `admit_phone`: it releases a lock early, before doing more work.
+
+<Check
+  q="Thread A holds `room` and wants `phones`; thread B holds `phones` and wants `room`. What is this, and which rule prevents it?"
+  options={["A race; use atomics", "A deadlock; always take `phones` before `room`", "A panic; use `unwrap`", "Starvation; use a bigger queue"]}
+  answer={1}
+  explain="With a fixed order, nobody ever holds `room` while waiting for `phones`."
+/>
+</Step>
+
+<Step title="Tests next to the code">
+`lib.rs` declares modules (`pub mod room;` loads `room.rs`); `use crate::room::Room;` imports within the crate. Tests live beside the code, compiled only for `cargo test`:
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::*;                          // everything from the parent module, private items included
+
+    #[test]
+    fn reconnect_within_hold_keeps_seat_without_key() {
+        let mut r = room();
+        let a = r.admit(req("A"), Path::WebSocket).unwrap();
+        let t0 = Instant::now();
+        r.disconnect(&a.player_id, t0);
+        assert!(r.sweep(t0 + Duration::from_secs(59)).is_empty());   // time is passed in, not read
+        // …
+    }
+}
+```
+
+`sweep(&mut self, now: Instant)` never reads the clock itself; the caller passes `now`. So a test can "wait 59 seconds" instantly. **Pass time in** — a pattern worth stealing.
+
+<Task id="code-without-i-or-o" title="Write a test">
+Add this to the `tests` module of `room.rs`, run `cargo test -p host-core room`, then remove it:
+
+```rust
+#[test]
+fn code_never_contains_i_or_o() {
+    for _ in 0..1000 {
+        let c = random_code();
+        assert!(!c.contains('I') && !c.contains('O'), "{c}");
+    }
+}
+```
+
+Why does the alphabet skip I and O? Read the doc comment on `random_code`.
+</Task>
+
+<Task id="rate-limiter" title="Write a rate limiter">
+Without looking, write `struct Budget { window: Instant, used: u32 }` with `fn take(&mut self, per_sec: u32) -> bool` that allows at most `per_sec` calls per second. Compare with the real one in [phone.rs](gh:crates/host-core/src/phone.rs). Why does `take` need `&mut self`?
+</Task>
+
+<Check
+  q="What does `#[cfg(test)]` do to `mod tests`?"
+  options={["Runs it at startup", "Compiles it only for `cargo test`, leaving it out of normal builds", "Marks it as deprecated", "Makes its functions public"]}
+  answer={1}
+  explain="Test code never ships in the binary."
+/>
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "What is the difference between `String` and `&str`?", options: ["`&str` is faster but can't hold Unicode", "`String` owns growable text; `&str` is a borrowed view of text owned elsewhere", "`String` is for constants only", "They're the same type"], answer: 1, explain: "`String` owns heap memory; `&str` borrows (or is a `'static` literal)." },
+    { q: "Why does `Room::rename` take `&mut self` but `Room::player` takes `&self`?", options: ["`rename` is public", "`rename` changes the room, `player` only reads", "`player` returns a clone", "Convention only"], answer: 1, explain: "Changing data needs exclusive (mutable) access." },
+    { q: "What does `?` do in `let http_addr = http.local_addr()?;`?", options: ["Ignores errors", "Returns the error from `start` immediately, else unwraps the `Ok` value", "Panics on error", "Retries the call"], answer: 1, explain: "`?` is early return for errors (converted to `anyhow::Error` here)." },
+    { q: "Which two things does `#[serde(tag = \"t\", rename_all = \"camelCase\")]` change? (Pick both.)", type: "multi", options: ["The variant is chosen by a `t` field", "`snake_case` names become `camelCase`", "Fields become optional", "Numbers become strings"], answer: [0, 1], explain: "Internally tagged by `t`; `player_id` becomes `playerId`, `RtcOffer` becomes `rtcOffer`." },
+    { q: "In `classify`, why is the `_ =>` arm there?", options: ["For speed", "To catch every other byte/length combination; without it the match isn't exhaustive", "To log errors", "It's a leftover"], answer: 1, explain: "Garbage becomes `Packet::Invalid`, and the code compiles." },
+    { q: "Why is it fine to `unwrap()` a mutex lock but not a phone's JSON parse?", options: ["Mutexes never fail", "A lock only fails after another thread already panicked (a bug); phone input can be anything (a normal situation)", "JSON parsing is slower", "Phones retry anyway"], answer: 1, explain: "Never crash on untrusted input." },
+    { q: "Put the parts of `Arc<dyn Fn(bool) + Send + Sync>` in reading order, innermost first.", type: "order", items: ["`Fn(bool)`", "`dyn`", "`Send + Sync`", "`Arc`"], explain: "A function of a bool, hidden type, thread-safe, shared by reference count." },
+    { q: "What is the lock-order rule in hub.rs?", options: ["`room` before `phones`", "`phones` before `room`", "Always lock `stage` first", "Never lock two at once"], answer: 1, explain: "A fixed order prevents deadlock." },
+    { q: "Why does `Room::sweep` take `now: Instant` instead of calling `Instant::now()`?", options: ["`Instant::now()` is slow", "So tests can simulate time instantly and the room stays pure logic", "Because Tokio owns the clock", "To support time zones"], answer: 1, explain: "Pass time in: a test can check the 59 s and 60 s boundaries in microseconds." },
+    { q: "What does `#[cfg(test)]` do?", options: ["Marks a test as slow", "Compiles the item only when running `cargo test`", "Disables warnings", "Exports the module"], answer: 1, explain: "Test modules are left out of normal builds." },
+    { q: "Why is `webrtc` written `\"=0.17.3\"` in Cargo.toml?", options: ["It's the newest", "To pin that exact version, because a patched sub-crate only fits it", "Cargo requires `=` for git crates", "To allow any 0.17 version"], answer: 1, explain: "`[patch.crates-io]` swaps in a fixed `webrtc-sctp` known to work with 0.17.3." },
+    { q: "`seat` is copied into `Admitted` without `.clone()`, `name` with. Why?", options: ["`name` is private", "`u8` is `Copy`; `String` isn't, and `Admitted` must own its copy", "`seat` is a reference", "`clone()` is only for strings"], answer: 1, explain: "Small plain values copy implicitly; heap-owning values are cloned explicitly." },
+  ]}
+/>
+</Step>

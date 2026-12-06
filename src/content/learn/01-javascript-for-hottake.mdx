@@ -1,0 +1,395 @@
+export const meta = { title: "JavaScript for this project", description: "The JavaScript HotTake actually uses: modules, classes, async code, bytes and bits, browser APIs and Node tests.", module: 1, hours: 5, order: 1 };
+
+<Step title="No framework, no build step">
+Three of HotTake's four parts are JavaScript: the phone controller, the host screen and every game. Open [web/shell/app.js](gh:web/shell/app.js) and look for React, TypeScript or a bundler. There aren't any.
+
+Each file is an **ES module** the browser loads straight from the host. Why so plain?
+
+- **Nothing to build.** In debug builds the host reads `web/` and `games/` from disk: edit, reload, done.
+- **Games stay engine-agnostic.** The platform imposes nothing; a game can still bring Phaser or Three.js.
+- **Small and fast.** The SDK a game imports is one file.
+
+The price: no type checker. HotTake pays it back with lots of unit tests (Module 16) and JSDoc comments like `/** @param {{onRoom, onInput}} handlers */` that editors understand.
+
+<Callout kind="decision" title="D4 · The host never runs game logic">
+Games run in the browser engine, so the platform must not force an engine on them. [Read the decision](/learn/decisions#d4-the-host-never-runs-game-logic).
+</Callout>
+
+<Check
+  type="multi"
+  q="Why does HotTake's web code use plain ES modules with no bundler? (Pick all that apply.)"
+  options={["Edit a file, reload the page, see the change", "Games stay free to use any engine", "Browsers can't run TypeScript, so a bundler is impossible", "The same files load in the browser and in Node tests"]}
+  answer={[0, 1, 3]}
+  explain="All true except the third: a bundler would be perfectly possible, it just isn't needed."
+/>
+</Step>
+
+<Step title="Modules: import and export">
+Every file shares code through `export` and `import`. From [web/controller/app.js](gh:web/controller/app.js):
+
+```js
+import { encodeInput } from "/shared/codec.js";
+import { Connection } from "/controller/net.js";
+import { mountPad, holdButton, controlsKey } from "/controller/pad.js";
+```
+
+And in [web/shared/codec.js](gh:web/shared/codec.js):
+
+```js
+export const PKT_INPUT = 2;
+export function encodeInput({ seq, buttons, x, y, x2, y2, presses }) { /* … */ }
+```
+
+- The paths start with `/`. They are **URL paths on the host**, not file paths. The Rust router maps `/shared/…` to `web/shared/…`.
+- HTML loads a module with `<script type="module" src="./main.js">`.
+- `import * as lobby from "/host/lobby.js"` brings in everything as one object: `lobby.endScores(…)`.
+- Module code runs once, top to bottom, and may use **top-level await**: `const party = await Party.connect();` in Coin Clash's [main.js](gh:games/coin-clash/main.js).
+
+<Check
+  q={'In `import { Connection } from "/controller/net.js"`, what is `/controller/net.js`?'}
+  options={["A path on the laptop's disk", "A URL path the host's router maps to `web/controller/net.js`", "The name of an npm package", "A path inside the phone's storage"]}
+  answer={1}
+  explain="Browser imports are URLs. The host serves `/controller/*` from the `web/controller` folder."
+/>
+</Step>
+
+<Step title="How Node tests find /shared/codec.js">
+The tests run in Node, where there is no web server. So how does `import … from "/shared/codec.js"` work there?
+
+A **resolve hook** maps those URL paths onto repo folders. [tests/js/register.mjs](gh:tests/js/register.mjs) is three lines that install [tests/js/resolve-hooks.mjs](gh:tests/js/resolve-hooks.mjs):
+
+```js
+const ROOTS = [
+  ["/shared/", "web/shared/"],
+  ["/sdk/", "web/sdk/"],
+  ["/controller/", "web/controller/"],
+  ["/host/", "web/shell/"],
+  ["/vendor/", "web/vendor/"],
+];
+
+export async function resolve(specifier, context, next) {
+  for (const [prefix, dir] of ROOTS) {
+    if (specifier.startsWith(prefix)) return next(new URL(dir + specifier.slice(prefix.length), REPO).href, context);
+  }
+  return next(specifier, context);
+}
+```
+
+One import line, two worlds: the browser asks the host, Node asks the hook.
+
+<Check
+  type="input"
+  q="Under the resolve hook, which repo folder does `/host/app.js` load from?"
+  answer={["web/shell", "web/shell/", "web/shell/app.js"]}
+  placeholder="a folder"
+  explain="`/host/` maps to `web/shell/` — the host screen's code."
+/>
+</Step>
+
+<Step title="The syntax you'll see everywhere">
+```js
+const FAST_SEND_MS = 16;            // const: can't be reassigned. Used for almost everything.
+let seq = 0;                        // let: can change. Never `var` in this repo.
+
+const $ = (sel) => document.querySelector(sel);   // arrow function, implicit return
+const buzz = () => vibrateOn && navigator.vibrate?.(12);
+```
+
+- **Optional chaining `?.`** — `navigator.vibrate?.(12)` calls `vibrate` only if it exists (iPhones don't have it). `this.port?.close()` does nothing when `port` is `null`.
+- **Nullish coalescing `??`** — `presses[i] ?? 0` uses `0` only for `null` or `undefined`. `||` would also replace a real `0`.
+- **Destructuring** — `function encodeInput({ seq, buttons, x, y })` pulls fields out of the argument; `const [nx, ny, changed] = …` does the same for arrays.
+- **Spread** — `{ ...l, type: l.type ?? "gamepad" }` copies an object and overrides one field; `[...raw.c]` copies an array. Copies matter: `this.lastRead = [...r.c]` keeps a snapshot later updates can't change.
+- **Template literals** — `` `${origin}/games/${encodeURIComponent(manifest.id)}/${entry}` ``.
+
+<Check
+  q="`a` is `0`. What do `a ?? 5` and `a || 5` give?"
+  options={["`0` and `0`", "`0` and `5`", "`5` and `5`", "`5` and `0`"]}
+  answer={1}
+  explain="`??` only replaces `null`/`undefined`, so `0` stays. `||` replaces every falsy value, including `0`."
+/>
+</Step>
+
+<Step title="Classes and private methods">
+Things with state and a lifetime are classes: `Connection`, `GameFrame`, `PadState`, `InputTracker`, `Party`. From [web/controller/pad.js](gh:web/controller/pad.js):
+
+```js
+export class PadState {
+  constructor({ twin = false, presses = null } = {}) {   // optional options object with defaults
+    this.buttons = 0;
+    this.presses = [0, 0, 0, 0];
+    this.x = 0;
+    this.y = 0;
+  }
+  press(i) {
+    if (this.buttons & (1 << i)) return false;           // already held
+    this.buttons |= 1 << i;                              // set bit i
+    this.presses[i] = (this.presses[i] + 1) & 0xff;      // count the press, wrap at 256
+    return true;
+  }
+  #shape(x, y, px, py) { /* … */ }                       // # = private
+}
+```
+
+- `{ twin = false } = {}` means: the argument is optional; if given, `twin` defaults to `false`.
+- `#shape` is a **private method**. Code outside the class can't call it.
+
+Everything else is plain functions and plain objects. Messages are object literals like `{ t: "phase", phase: "playing" }` — the `t` field (for *type*) is how every HotTake message says what it is.
+
+<Check
+  q="What happens if code outside `PadState` calls `pad.#shape(1, 0, 0, 0)`?"
+  options={["It works but logs a warning", "It's a syntax error: `#shape` is private to the class", "It returns `undefined`", "It calls the method on the prototype"]}
+  answer={1}
+  explain="`#` members are truly private. Referencing them outside the class body doesn't even parse."
+/>
+</Step>
+
+<Step title="Callbacks: the WebSocket">
+Network and timers are **asynchronous**: you start something and get told later. The oldest style is the callback (event handler). The phone's WebSocket in [web/controller/net.js](gh:web/controller/net.js):
+
+```js
+const ws = new WebSocket(`${proto}://${location.host}/ws`);
+ws.binaryType = "arraybuffer";
+ws.onopen = () => ws.send(JSON.stringify({ t: "hello", name: this.creds.name, /* … */ }));
+ws.onmessage = (ev) => {
+  if (typeof ev.data !== "string") return this.onBinary(ev.data);  // binary = ping echo
+  this.onText(JSON.parse(ev.data));
+};
+ws.onclose = (ev) => { /* schedule a reconnect */ };
+```
+
+**Timers** are callbacks too: `setInterval(fn, 16)` runs `fn` every 16 ms (that's the phone's send loop), `setTimeout(fn, ms)` runs it once. Both return an id for `clearInterval` / `clearTimeout`.
+
+<Check
+  q="In `ws.onmessage`, how does the phone tell a ping echo from a JSON message?"
+  options={["By the `t` field", "Binary frames arrive as an `ArrayBuffer`; text frames as a string", "Pings arrive on a different socket", "By the message length"]}
+  answer={1}
+  explain={'`binaryType = "arraybuffer"` makes binary frames `ArrayBuffer`s; anything that is not a string goes to `onBinary`.'}
+/>
+</Step>
+
+<Step title="Promises and async/await">
+The WebRTC offer in the same file uses `async` / `await`:
+
+```js
+async startRtc() {
+  const pc = new RTCPeerConnection({ iceServers: this.iceServers ?? ICE_SERVERS });
+  await pc.setLocalDescription(await pc.createOffer());
+  await new Promise((resolve) => {                 // wrap an event in a Promise
+    const t = setTimeout(resolve, ICE_GATHER_TIMEOUT_MS);
+    pc.addEventListener("icegatheringstatechange", () => {
+      if (pc.iceGatheringState === "complete") { clearTimeout(t); resolve(); }
+    });
+  });
+  /* … send the offer … */
+}
+```
+
+That last block is a pattern you'll see all over HotTake: **wait for an event, but no longer than N ms.** Never wait forever on the network.
+
+The SDK's `Party.connect()` in [web/sdk/screen-sdk.js](gh:web/sdk/screen-sdk.js) builds a Promise by hand: it resolves when the shell's `hello` arrives and rejects after 10 seconds. Module 11 takes it apart.
+
+<Task id="with-timeout" title="Write withTimeout">
+Write `withTimeout(promise, ms)` that resolves with the promise's value, or rejects after `ms` milliseconds — whichever comes first. Then compare it with how `Party.connect` does it.
+</Task>
+
+<Check
+  q={'Why does `startRtc` wait for ICE gathering with a timeout instead of just awaiting "complete"?'}
+  options={["Timeouts make the code shorter", "Gathering can stall; the phone must still send its offer and never hang", "Browsers require a timeout", "To save battery"]}
+  answer={1}
+  explain="If gathering gets stuck, the offer goes out with whatever candidates exist. Network waits always have a limit."
+/>
+</Step>
+
+<Step title="Bytes: Uint8Array and DataView">
+The input protocol is binary, so you need two tools:
+
+- **`Uint8Array`** — a fixed-length array of bytes (0–255).
+- **`DataView`** — reads and writes numbers of different sizes at byte offsets, with a choice of byte order.
+
+```js
+// web/shared/codec.js — a 10-byte input packet
+const buf = new Uint8Array(INPUT_LEN);          // 10 zero bytes
+const dv = new DataView(buf.buffer);
+dv.setUint8(0, PKT_INPUT);                      // byte 0: type = 2
+dv.setUint16(1, seq & 0xffff, true);            // bytes 1–2: sequence number, little-endian (true)
+dv.setUint8(3, buttons & 0xff);                 // byte 3: one bit per held button
+dv.setInt8(4, axisToI8(x));                     // byte 4: stick x as -127..127
+```
+
+<Callout kind="decision" title="D7 · Binary for input, JSON for everything else">
+Small, fixed-size, trivially validated by length. [Read the decision](/learn/decisions#d7-a-tiny-binary-codec-for-input-json-for-everything-else).
+</Callout>
+
+<Check
+  q="What does the `true` in `dv.setUint16(1, seq, true)` mean?"
+  options={["Write a signed number", "Write little-endian: low byte first", "Wrap at 65536", "Overwrite the old value"]}
+  answer={1}
+  explain="The third argument picks the byte order. `true` = little-endian, which every HotTake multi-byte field uses."
+/>
+</Step>
+
+<Step title="Bit masks: four buttons in one byte">
+The `buttons` byte packs four booleans, one per bit:
+
+```js
+buttons |= 1 << i;            // set bit i    (press)
+buttons &= ~(1 << i);         // clear bit i  (release)
+Boolean(buttons & (1 << i));  // test bit i   (is it held?)
+```
+
+Try it in your head: start at `0`, press button 0, press button 2, release button 0. You're left with `0b100`, which is 4.
+
+<Task id="bits-by-hand" title="Bits in Node">
+Check the example above:
+
+```powershell
+node -e "let b=0; b|=1<<0; b|=1<<2; b&=~(1<<0); console.log(b, b.toString(2))"
+```
+</Task>
+
+<Check
+  type="multi"
+  q="`buttons` is `0b0110`. Which buttons are held?"
+  options={["Button 0", "Button 1", "Button 2", "Button 3"]}
+  answer={[1, 2]}
+  explain="Bits are counted from the right, starting at 0. `0110` has bits 1 and 2 set."
+/>
+</Step>
+
+<Step title="Wrapping counters">
+A byte holds 0–255, and `(255 + 1) & 0xff` is `0`. HotTake's press counters wrap like this **on purpose**. To get "presses since last time" from two wrapping counters, subtract and wrap:
+
+```js
+// web/sdk/screen-sdk.js, InputTracker.read
+let delta = (r.c[i] - this.lastRead[i]) & 0xff;   // 2 - 254 = -252 → & 0xff → 4 presses
+if (delta > 128) delta = 0;                        // went backwards: the counter was reset
+```
+
+Last read 254, now 2: `2 − 254 = −252`, and `−252 & 0xff = 4`. Four presses happened: 255, 0, 1, 2. Module 04 shows why counters beat sending "pressed" events.
+
+<Task id="wrap-arithmetic" title="Write presses(prev, now)">
+Write `presses(prev, now)` that returns the delta like `InputTracker`, including the "went backwards" rule. Test it with `(254, 2)` → 4, `(5, 5)` → 0 and `(10, 3)` → 0.
+</Task>
+
+<Check
+  type="input"
+  q="The counter was 250 at the last read and is 3 now. How many presses does `InputTracker` report?"
+  answer={["9", "nine"]}
+  placeholder="a number"
+  explain="`(3 − 250) & 0xff = 9`: presses 251, 252, 253, 254, 255, 0, 1, 2, 3."
+/>
+</Step>
+
+<Step title="Encode a real packet">
+Time to use what you've got. Make a scratch file `scratch.mjs` in the app repo root:
+
+```js
+import { encodeInput } from "./web/shared/codec.js";
+const bytes = encodeInput({ seq: 1, buttons: 0b0001, x: 1, y: 0, presses: [3, 0, 0, 0] });
+console.log([...bytes]);
+```
+
+<Task id="encode-a-packet" title="Predict, then run">
+Write down all 10 numbers **before** you run `node scratch.mjs`. Then run it and compare. Delete the file afterwards.
+</Task>
+
+<Check
+  q="What is byte 4 (stick x) in that packet, where `x: 1`?"
+  options={["1", "127", "255", "128"]}
+  answer={1}
+  explain="`axisToI8(1)` = `Math.round(1 × 127)` = 127. The full packet is `[2, 1, 0, 1, 127, 0, 3, 0, 0, 0]`."
+/>
+</Step>
+
+<Step title="Browser APIs HotTake leans on">
+| API | What for | Example |
+|---|---|---|
+| DOM (`querySelector`, `createElement`, `hidden`) | Build and show UI | `$("#loader").hidden = false` |
+| `requestAnimationFrame` | Run once per display frame | the game loop, [games/_kit/loop.js](gh:games/_kit/loop.js) |
+| `performance.now()` | High-resolution milliseconds | ping round-trip time in `net.js` |
+| `WebSocket` | Phone ↔ host, shell ↔ host | `net.js`, [host-link.js](gh:web/shell/host-link.js) |
+| `RTCPeerConnection` | WebRTC data channel for input | `startRtc` in `net.js` |
+| `sessionStorage` / `localStorage` | Remember the session and the player's name | `loadSession` in `net.js` |
+| `postMessage` + `MessageChannel` | Talk to the game iframe | [game-frame.js](gh:web/shell/game-frame.js) |
+| Pointer Events | Multi-touch gamepad | `mountPad` in `pad.js` |
+| Gamepad API | USB/Bluetooth pads on the laptop | [gamepads.js](gh:web/shell/gamepads.js) |
+
+Storage can throw (private browsing), so HotTake always wraps it — and the comment says what the user loses:
+
+```js
+function saveSession(s) {
+  try {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(s));
+  } catch {
+    /* private mode: reconnect just won't survive reloads */
+  }
+}
+```
+
+<Check
+  q="Why is `sessionStorage.setItem` wrapped in try/catch?"
+  options={["It's slow", "It can throw (private browsing); the page must keep working and only lose reconnect-after-reload", "To hide bugs during development", "Because JSON.stringify can fail on numbers"]}
+  answer={1}
+  explain="Anything that can fail in the browser is wrapped, and the comment names what the user loses."
+/>
+</Step>
+
+<Step title="Testing with Node's built-in runner">
+No test framework to install: Node has `node:test`.
+
+```powershell
+npm test
+```
+
+That runs `node --import ./tests/js/register.mjs --test "tests/js/**/*.test.mjs"`. A test, from [tests/js/codec.test.mjs](gh:tests/js/codec.test.mjs):
+
+```js
+import test from "node:test";
+import assert from "node:assert/strict";
+import { axisToI8 } from "/shared/codec.js";
+
+test("axis clamps and ignores non-numbers", () => {
+  assert.equal(axisToI8(2), 127);
+  assert.equal(axisToI8(-2), -127);
+  assert.equal(axisToI8(NaN), 0);
+  assert.equal(axisToI8(0.5), 64);
+});
+```
+
+Run one file only:
+
+```powershell
+node --import ./tests/js/register.mjs --test tests/js/codec.test.mjs
+```
+
+The habit that makes this easy: **pure functions** (no DOM, no network) hold the logic. `screenFor(m)` in [screens.js](gh:web/controller/screens.js) and all of Coin Clash's `sim.js` are written that way.
+
+<Task id="first-test" title="Write your first test">
+Create `tests/js/my-first.test.mjs` with a test for `screenFor` from `/controller/screens.js`: the message `{ phase: "paused", vip: true }` must give `"paused-leader"`. Run `npm test`, watch it pass, then delete the file.
+</Task>
+
+<Check
+  type="input"
+  q="Which built-in Node module provides `test()`?"
+  answer={["node:test", "test"]}
+  placeholder="module name"
+  explain={'`import test from "node:test"`, with assertions from `node:assert/strict`.'}
+/>
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "Why do imports in this repo start with `/`, like `/shared/codec.js`?", options: ["They're absolute disk paths", "They're URL paths served by the host; tests map them with a resolve hook", "Node requires a leading slash", "They point at npm packages"], answer: 1, explain: "The Rust router serves `/shared/…` from `web/shared/`; in Node, `resolve-hooks.mjs` maps the same paths to repo folders." },
+    { q: "`a` is `0`. What is `a ?? 7`?", type: "input", answer: ["0"], placeholder: "a value", explain: "`??` only replaces `null` and `undefined`. `a || 7` would give 7." },
+    { q: "What does `#shape` mean inside `class PadState`?", options: ["A static method", "A private method only the class can call", "A getter", "A deprecated method"], answer: 1, explain: "`#` marks a private member." },
+    { q: "In `dv.setUint16(1, seq & 0xffff, true)`, what do the parts do? (Pick all that are true.)", type: "multi", options: ["Writes at byte offset 1", "`& 0xffff` wraps seq into 16 bits", "`true` means little-endian", "`true` means signed"], answer: [0, 1, 2], explain: "Offset 1, wrapped to 16 bits, low byte first. Signedness comes from the method name (`setInt16` vs `setUint16`)." },
+    { q: "`buttons = 0b0110`. Is button 0 held?", options: ["Yes", "No"], answer: 1, explain: "Bit 0 (the rightmost) is 0. Buttons 1 and 2 are held." },
+    { q: "A counter was 250 at the last read and is 3 now. How many presses?", type: "input", answer: ["9", "nine"], placeholder: "a number", explain: "`(3 − 250) & 0xff = 9`." },
+    { q: "Why is `sessionStorage` access wrapped in try/catch?", options: ["It's asynchronous", "It can throw in private browsing; the page must keep working", "It leaks memory otherwise", "Safari requires it"], answer: 1, explain: "Failure only costs reconnect-after-reload, and the comment says so." },
+    { q: "Which command runs every JS test?", type: "input", answer: ["npm test", "npm run test"], placeholder: "a command", explain: "`npm test` runs Node's test runner with the resolve hook over `tests/js/**/*.test.mjs`." },
+    { q: "Put the wait-with-a-limit pattern in order.", type: "order", items: ["Start a timer that resolves after N ms", "Listen for the event", "When the event fires, clear the timer and resolve", "Continue with whatever you have"], explain: "Either the event or the timer wins; the code never hangs." },
+    { q: "Name two reasons HotTake avoids a front-end framework and build step. Pick the two.", type: "multi", options: ["No build step: reload to see changes", "Frameworks can't do WebSockets", "Games stay engine-agnostic", "Frameworks are not allowed in Tauri"], answer: [0, 2], explain: "Frameworks would work technically; they just aren't needed, and they'd push an engine choice onto games." },
+  ]}
+/>
+</Step>

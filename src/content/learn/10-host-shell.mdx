@@ -1,0 +1,478 @@
+export const meta = { title: "The host screen", description: "The shell on the laptop screen: the tiny store, the link to Rust, turning room snapshots into join and leave events, the game lifecycle, and players that aren't phones.", module: 10, hours: 6, order: 10 };
+
+<Step title="The screen everyone watches">
+Ana scans the QR code. A second later the laptop screen shows a toast: **"Ana joined"**. Where did that sentence come from? Rust never sent it.
+
+The **shell** is the host screen: the page shown fullscreen in the Tauri window (or at `http://127.0.0.1:47801/host/` during development). It lives in [web/shell](gh:web/shell), and it splits the work with Rust like this:
+
+| Rust host core owns | The shell owns |
+|---|---|
+| Who is in the room (seats, names, colours, connected) | Which game is selected, running or paused |
+| Join auth, kicks, key rotation | The lobby UI, QR card, options, library, tournament |
+| Moving phone input and messages | The game iframe and its watchdog |
+| What phones show (it relays the shell's phase and layouts) | Keyboard, gamepad and bot players' input |
+
+Rust never decides *what game* is running; it just remembers what the shell told it (`ShellIn::Phase`), so it can tell phones. If the shell reloads, `shell.rs` resets the phase to lobby, because a fresh page has no game running.
+
+<Check
+  type="multi"
+  q="Which of these does the shell own? (Pick all that apply.)"
+  options={["Which game is running or paused", "The game iframe and its watchdog", "Join auth and kicks", "Keyboard, gamepad and bot input"]}
+  answer={[0, 1, 3]}
+  explain="Join auth, kicks and key rotation are Rust's. The shell owns everything about the game and the screen."
+/>
+</Step>
+
+<Step title="One page, one switch">
+[index.html](gh:web/shell/index.html) is one static page. Everything is in the DOM from the start and shown or hidden:
+
+| Element | What |
+|---|---|
+| `#bg` | The animated background (a WebGL shader, stopped while a game runs to free the GPU) |
+| `#lobby` | Hero (selected game, Play, Tournament, last round's results), top bar, player strip `#players`, join card `#join` with the QR `#qr`, the game shelf `#shelf` |
+| `#stage` | Where the game iframe goes |
+| `#loader` | "Loading Coin Clash…" with a progress bar |
+| `#pause`, `#options`, `#library`, `#tournament` | Full-screen cards ("layers") |
+| `#dock` | The Developer-mode debug dock |
+| `#toast`, `#conn`, `#replaced` | Notices: toasts, "lost connection to the host service", "another screen took over" |
+
+The `<body data-view="lobby">` attribute is the main switch. `render()` in app.js is literally:
+
+```js
+function render() {
+  document.body.dataset.view = store.get().view;
+}
+```
+
+and [shell.css](gh:web/shell/shell.css) shows and hides big areas with selectors like `body:not([data-view="lobby"]) #lobby { display: none; }` and `body[data-view="playing"] #stage { display: block; }`. Finer UI updates happen in each module's own store subscription.
+
+<Check
+  q="A game starts. What makes the lobby disappear and the stage appear?"
+  options={["app.js removes the lobby from the DOM", "`render()` sets `data-view` on the body to \"playing\", and CSS selectors do the rest", "The iframe covers the lobby", "Rust sends new HTML"]}
+  answer={1}
+  explain="One attribute, many CSS rules. The DOM stays; only visibility changes."
+/>
+</Step>
+
+<Step title="The store: state in one place">
+[store.js](gh:web/shell/store.js) has a 15-line observable store:
+
+```js
+export function createStore(initial) {
+  let state = { ...initial };
+  const subs = new Set();
+  return {
+    get: () => state,
+    set(patch) {
+      const prev = state;
+      state = { ...state, ...patch };
+      for (const fn of [...subs]) fn(state, prev);
+    },
+    on(fn) {
+      subs.add(fn);
+      return () => subs.delete(fn);
+    },
+  };
+}
+```
+
+- `set` **merges a patch** into a *new* object. The old object is never changed, so a subscriber can compare `state.view !== prev.view` and react only to what changed.
+- `on` returns an "unsubscribe" function.
+- It's the same idea as Redux or Zustand, without the library.
+
+`initialState()` lists every key the shell tracks: `room` (the last `room` message from Rust), `catalog`, `selected`, `running`, `view` (`"lobby" | "playing" | "paused"`), `pausedBy`, `lastScores`, `options`, `tournament`, `card`, and more.
+
+<Check
+  q="Why does `set` build a new object instead of changing the old one?"
+  options={["Objects can't be changed in JavaScript", "So subscribers can compare `state` with `prev`; if the old object were changed in place, both would be the same object", "To save memory", "To make it async"]}
+  answer={1}
+  explain="Immutable updates make 'what changed?' a simple comparison."
+/>
+</Step>
+
+<Step title="Stored data is input too">
+Options are saved to `localStorage` through `loadOptions` / `saveOptions`. Look at the `VALIDATORS` table in store.js: every saved value is checked when it's read back, and anything invalid falls back to the default.
+
+<Callout kind="tip" title="Never trust storage blindly">
+`localStorage` can hold anything: an old version's format, a value someone edited by hand, a half-written write. Treat it like any other input.
+</Callout>
+
+Most shell modules — `store.js`, `lobby.js`, `nav.js`, `keyboard.js`, `gamepads.js`, `bots.js`, `tournament.js`, parts of `debug-dock.js` — are **pure**: no DOM at import time, inputs in, outputs out. That's why `tests/js` can test them in Node.
+
+[app.js](gh:web/shell/app.js) (about 1,100 lines) is where everything is connected. Read it in this order: imports → `store` and `state` → `link` (the `HostLink`) → players → game lifecycle → keys → actions. `store` holds what the UI renders; `state` holds things that aren't UI: the current `GameFrame`, known players, last input per player, bot drivers, local keyboard slots.
+
+<Check
+  q="A saved option has a value from an old version that's no longer valid. What does `loadOptions` do?"
+  options={["Crashes the shell", "Uses the invalid value anyway", "Falls back to that option's default", "Deletes all options"]}
+  answer={2}
+  explain="Each value passes its validator or is replaced by the default."
+/>
+</Step>
+
+<Step title="The link to Rust">
+[host-link.js](gh:web/shell/host-link.js) opens `ws://<host>/host/ws`, decodes binary frames with `decodeShellInput`, parses JSON, and calls one handler per message type. It reconnects every second — except after close reason `replaced` (another host screen took over; fighting it would steal the socket back and forth forever).
+
+```js
+const link = new HostLink({
+  onStatus: (status) => { /* show "lost connection" or "replaced" notices */ },
+  onRoom: (room) => {
+    const prev = store.get().room;
+    syncBots(room, !prev);
+    bindLocalPlayers(room);
+    pads.bind(room.players);
+    store.set({ room });
+    // …
+    if (shouldDiffPlayers(store.get().view)) diffPlayers();
+    else state.known = new Map(room.players.map((p) => [p.id, p]));
+    tFlow?.syncRoster(room.players);
+    state.frame?.setLeader(playerStrip.leaderId(room.players));
+    if (!prev || state.needSync) syncHostPrefs();
+    render();
+  },
+  onInput: (f) => { /* next step */ },
+  onMsg: (playerId, data) => state.frame?.message(playerId, data),
+  onStartRequest: () => { if (store.get().view === "lobby" && !store.get().tournament && !tFlow?.isOpen()) startGame(); },
+  onPhoneAction: (playerId, action) => {
+    const name = store.get().room?.players.find((p) => p.id === playerId)?.name ?? "Player";
+    if (action === "pause") pauseGame(name);
+    else if (action === "resume") resumeGame();
+    else if (action === "restart") restartGame();
+    else if (action === "quit") quitGame();
+    // … tournament actions, else lobby navigation: nav.phone(action)
+  },
+  // onFolderPicked, onUpdateChecked, onLibraryChanged …
+});
+```
+
+`onStartRequest` and `onPhoneAction` don't re-check that the phone is the leader: `phone.rs` already did (`menu_allowed`, `is_vip`). The shell checks only what Rust can't know, like "is a tournament card open".
+
+<Callout kind="decision" title="D13 · Shell over a loopback WebSocket">
+The same page works in a browser with `npm run dev`. [The decision](/learn/decisions#d13-the-shell-talks-to-rust-over-a-loopback-websocket-not-tauri-ipc).
+</Callout>
+
+<Check
+  q="Why don't `onStartRequest` and `onPhoneAction` check whether the phone is the leader?"
+  options={["They forgot", "Rust already checked (`is_vip`, `menu_allowed`) before forwarding; the shell trusts Rust as the gatekeeper for phones", "Every phone may start games", "The phone's UI hides the buttons"]}
+  answer={1}
+  explain="Hiding buttons isn't security; the Rust check is. The shell only adds checks Rust can't make."
+/>
+</Step>
+
+<Step title="onInput: the hot path">
+```js
+onInput: (f) => {
+  const p = store.get().room?.players.find((pl) => pl.seat === f.seat);
+  if (!p || store.get().view === "paused" || (currentManifest()?.phoneScreen && !p.lanPhone)) return;
+  state.inputAge.set(p.id, performance.now());
+  state.lastInput.set(p.id, f);
+  noteInput(p.id, f);
+  state.frame?.input(p.id, f);
+},
+```
+
+1. Rust sends input with a **seat number**, not a player id (one byte, Module 04). The shell maps seat → player using the latest room snapshot.
+2. While paused, input is dropped. (The SDK also reports `paused`; dropping here means nothing piles up.)
+3. It remembers the frame and its time (`lastInput`, `inputAge`) for the F3 overlay and the debug dock.
+4. `state.frame?.input(p.id, f)` posts it into the game (Module 11).
+
+<Check
+  q="Why does Rust send a seat number instead of the player's id?"
+  options={["Ids are secret", "One byte of seat keeps the hot-path frame tiny (11 or 13 bytes); ids are long strings", "The shell doesn't know ids", "Seats never change"]}
+  answer={1}
+  explain="The shell already has the room snapshot, so seat → player is a cheap lookup."
+/>
+</Step>
+
+<Step title="Snapshots in, events out">
+Rust doesn't send "Ana joined". It sends the **whole room** every time something changes. A game wants events: `join`, `leave`, `reconnect`. `diffPlayers` compares the new snapshot with the previous one (`state.known`):
+
+```js
+function diffPlayers() {
+  const next = new Map(store.get().room.players.map((p) => [p.id, p]));
+  for (const [id, p] of next) {
+    const old = state.known.get(id);
+    if (!old) {
+      state.frame?.playerEvent(p.connected ? "join" : "leave", publicPlayer(p));
+      if (p.connected) toast(`${p.name} joined`);
+    } else if (old.connected && !p.connected) {
+      state.frame?.playerEvent("leave", publicPlayer(p));
+      toast(`${p.name} lost connection`);
+    }
+    // Same seat, new connection (phone reloaded without ever showing as disconnected).
+    else if (p.connected && old.epoch !== p.epoch && p.path !== "local") state.frame?.playerEvent("reconnect", publicPlayer(p));
+    else if (!old.connected && p.connected) {
+      state.frame?.playerEvent("reconnect", publicPlayer(p));
+      toast(`${p.name} is back`);
+    }
+  }
+  for (const [id, old] of state.known) {
+    if (!next.has(id) && old.connected) {
+      state.frame?.playerEvent("leave", { ...publicPlayer(old), connected: false });
+      toast(`${old.name} left`);
+    }
+  }
+  state.known = next;
+}
+```
+
+This pattern makes the protocol robust: a lost or merged update can never leave the shell with a wrong picture, and events are derived locally. `diffPlayers` only runs while a game is running or paused (`shouldDiffPlayers(view)` is `view !== "lobby"`) — in the lobby there's no game to tell.
+
+<Check
+  q="A player's Wi-Fi drops for 10 s and comes back. Which toasts appear, in order?"
+  options={["\"Ana joined\", then \"Ana left\"", "\"Ana lost connection\", then \"Ana is back\"", "Only \"Ana is back\"", "None"]}
+  answer={1}
+  explain="First snapshot: connected → disconnected (leave + 'lost connection'). Later: disconnected → connected (reconnect + 'is back')."
+/>
+</Step>
+
+<Step title="The epoch case">
+A phone can reload so fast that **no snapshot ever shows it disconnected**: `admit_phone` replaces the old connection in one step. But each connection has a new id, stored as the player's `epoch` (`Room::set_epoch`). A changed epoch means "this is a new connection", so the game gets a `reconnect` — and the SDK resets that player's press counters (the new phone page starts at 0).
+
+<Callout kind="decision" title="D9 · Seats and the reconnect hold">
+Snapshots plus `epoch` become join / leave / reconnect events. [The decision](/learn/decisions#d9-seats-a-60-second-reconnect-hold-and-the-leader).
+</Callout>
+
+<Check
+  q="What does `epoch` let `diffPlayers` detect that `connected` alone can't?"
+  options={["A player changing their name", "A phone that reconnected so fast no snapshot showed it disconnected", "A player moving seats", "The game crashing"]}
+  answer={1}
+  explain="`connected` stayed true the whole time; only the epoch changed. The game still gets `reconnect`, and the SDK resets stale counters."
+/>
+</Step>
+
+<Step title="The game lifecycle">
+```text
+                 startGame() ── tooFew? → toast, stay
+                      │
+   ┌──────────┐  launch(manifest)   ┌───────────┐   pauseGame(by)    ┌──────────┐
+   │  lobby   │ ──────────────────▶ │  playing  │ ─────────────────▶ │  paused  │
+   │          │ ◀────────────────── │           │ ◀───────────────── │          │
+   └──────────┘   endGame(scores)   └───────────┘    resumeGame()    └──────────┘
+        ▲          (game called end,      │  ▲                          │   │
+        │           crash, quit)          │  └── restartGame() ─────────┘   │
+        └─────────────────────────────────┴──────── quitGame() / endGame ◀──┘
+```
+
+Each arrow is one function in app.js, and each sends a `phase` message to Rust so phones follow. `startGame` checks first: a game with a manifest error can't start, and `tooFew(manifest)` refuses when fewer players are connected than `players.min`.
+
+<Check
+  type="order"
+  q="A player pauses, then the leader quits. Put the functions in order, starting from the lobby."
+  items={["`startGame()` → `launch(manifest)`", "`pauseGame(name)`", "`quitGame()`", "`endGame(null)` sends `phase: \"lobby\"`"]}
+  explain="Quit goes through `endGame(null)`; null scores keep the previous round's results in the lobby."
+/>
+</Step>
+
+<Step title="launch(): starting a game">
+```js
+function launch(manifest) {
+  // …
+  store.set({ view: "playing", pausedBy: null, card: null, running: manifest.id });
+  state.known = new Map(players.map((p) => [p.id, p]));
+  link.send({ t: "phase", tournament: Boolean(store.get().tournament), phase: "playing", game: manifest.id });
+  link.send({ t: "setLayout", layout: manifest.phoneScreen === "lan" ? { type: "waiting" } : layout, players: null });
+  showLoader(manifest);
+  const frame = new GameFrame($("#stage"), {
+    origin: store.get().room.gamesOrigin,
+    manifest,
+    layout,
+    debug: store.get().options.devMode,
+    getPlayers: () => store.get().room.players.map(publicPlayer),
+    onReady: () => { hideLoader(); frame.setVolume(effectiveVolume()); /* … */ },
+    onSetController: (l, players) => link.send({ t: "setLayout", layout: { ...l, type: l.type ?? "gamepad" }, players: players ? players.filter(isPlayerId) : null }),
+    onSend: (to, data) => (to === "all" || isPlayerId(to)) && link.send({ t: "send", to, data }),
+    onEnd: (scores, lowerIsBetter, summary) => endGame(cleanScores(scores), lowerIsBetter, summary),
+    onCrash: (reason) => { toast(`${manifest.name} ${reason}. Back to the lobby.`); endGame(null); },
+    // onLog, onDebug, onLoading …
+  });
+  state.frame = frame;
+  render();
+}
+```
+
+- **The shell filters what a game asks for.** `onSend` only forwards to `"all"` or a real player id (`isPlayerId`); `onSetController` drops unknown ids; `cleanScores` cleans the scores. The game is untrusted code (Module 11).
+- **The default layout goes out before the game loads,** so phones show a pad right away; the game can change it later with `party.setController`.
+
+<Check
+  type="multi"
+  q="Which requests from a game does the shell filter or clean? (Pick all that apply.)"
+  options={["`send` to an unknown player id", "Player ids in `setController`", "The scores in `end`", "The game's own drawing"]}
+  answer={[0, 1, 2]}
+  explain="Anything the game sends out of its iframe is checked. What it draws inside its own frame is its business."
+/>
+</Step>
+
+<Step title="Pause, restart, end">
+- **`pauseGame` / `resumeGame`** call `frame.pause()` / `frame.resume()` and send `phase: "paused"` / `"playing"`. Rust keeps the layouts across a pause, so resuming needs no re-layout. `pauseGame` also calls `neutraliseInputs()`: every held key or button is released, so nobody resumes running into a wall because a key-up got lost while the pause card had focus.
+- **`restartGame`** destroys the frame and calls `launch` again with whoever is in the room now.
+- **`endGame(scores)`** destroys the frame, stores the results for the lobby's "Last round" panel (`lobby.endScores`; `null` scores from a quit or crash keep the previous results), sends `phase: "lobby"`, and hands the result to the tournament flow when one runs.
+
+<Callout kind="decision" title="D4 · The host never runs game logic">
+Rust only stores the phase the shell reports; the shell runs the frame. [The decision](/learn/decisions#d4-the-host-never-runs-game-logic).
+</Callout>
+
+<Check
+  type="multi"
+  q="What does `pauseGame` do? (Pick all that apply.)"
+  options={["Releases every held local input (`neutraliseInputs`)", "Tells the game (`frame.pause()`)", "Sends `phase: \"paused\"` so phones show the pause screen", "Destroys the game frame"]}
+  answer={[0, 1, 2]}
+  explain={'It also sets `view: "paused"` with who paused. The frame survives a pause; only restart and end destroy it.'}
+/>
+</Step>
+
+<Step title="Players that aren't phones">
+Three kinds of **local** players get a seat by asking Rust with `{ t: "addLocal", name }` (`Path::Local`), so they appear in the room like anyone else:
+
+| Kind | File | Named | Input source |
+|---|---|---|---|
+| Keyboard | [keyboard.js](gh:web/shell/keyboard.js) | your choice (slots: "WASD + J/K", "Arrows + ./,") | `keydown`/`keyup` |
+| Gamepad | [gamepads.js](gh:web/shell/gamepads.js) | "Pad 1", "Pad 2"… | the [Gamepad API](https://developer.mozilla.org/en-US/docs/Web/API/Gamepad_API), polled every animation frame |
+| Bot | [bots.js](gh:web/shell/bots.js) | "Bot 1", "Bot 2"… | a seeded driver at 30 Hz (`BOT_HZ`), modes `idle` / `wander` / `mash` |
+
+Their input never goes through Rust. Each builds a frame **in exactly the shape** the shell gets from a phone — `{ seq, buttons, x, y, presses }` — and calls the same `state.frame?.input(id, f)`:
+
+```js
+export class KeyboardPad {
+  constructor(keymap) {
+    this.map = keymap;
+    this.held = { up: false, left: false, right: false, down: false };
+    this.frame = { seq: 0, buttons: 0, x: 0, y: 0, presses: [0, 0, 0, 0] };
+  }
+  key(code, down) {
+    if (code in this.map.dirs) { /* update held, recompute x and y */ }
+    else if (code in this.map.buttons) {
+      const bit = 1 << this.map.buttons[code];
+      // … on down: set the bit and step presses[i] with & 0xff; on up: clear the bit
+    } else return false;
+    this.frame.seq = (this.frame.seq + 1) & 0xffff;
+    return true;
+  }
+}
+```
+
+Same bit mask, same wrapping counters as `PadState`. So **a game can't tell a bot, a keyboard, a gamepad and a phone apart** — exactly what makes bots useful for testing.
+
+<Callout kind="decision" title="D8 · Press counters everywhere">
+Keyboard, gamepad and bot frames use the same counters as phones. [The decision](/learn/decisions#d8-press-counters-so-a-tap-is-never-lost).
+</Callout>
+
+<Check
+  q="How can a game tell a bot from a phone?"
+  options={["Bots have `path: \"bot\"`", "The SDK flags them", "It can't, by design: bot frames have the same shape and go through the same `frame.input` call", "Bots never press buttons"]}
+  answer={2}
+  explain="Their names follow the reserved `Bot N` pattern, but the SDK gives games no special flag."
+/>
+</Step>
+
+<Step title="Keepalives and gamepads">
+One difference from phones: phones resend their state every 16–250 ms, but local pads only produce a frame **on a change**. An `setInterval` in app.js resends each local player's last frame every 50 ms if it's older than 250 ms (`keepaliveFrames`, `LOCAL_KEEPALIVE_MS = 250`). Without it a held key looked like a stalled controller — a real wave-3 bug: local pads "went limp" after half a second.
+
+Gamepads: `GamepadSeats.poll()` reads `navigator.getGamepads()`. Start (or A in the lobby) adds a "Pad N" player; holding Select for 0.8 s removes it. Sticks go through `deadZone()` (0.15 maps to 0, the rest is rescaled to 0..1). The d-pad and stick also drive lobby navigation.
+
+<Check
+  q="Why does the shell resend a local player's last frame every 250 ms?"
+  options={["To save CPU", "Local pads only produce frames on change; without a keepalive a held key looked like a stalled controller", "Rust requires it", "To animate the player strip"]}
+  answer={1}
+  explain="The wave-3 bug: held keys 'went limp' after half a second. Keepalives mirror what phones already do."
+/>
+</Step>
+
+<Step title="Keys and navigation">
+`onKey` in app.js decides who gets a key, in this order: the debug-dock toggle (`` ` ``/F2), F3/F11, `O` for Options, `F` for the Library, then the navigation helper `nav.key(code, down)`, and only if nobody took it, the keyboard players.
+
+[nav.js](gh:web/shell/nav.js) `createNav` is pure: you pass in `getState` and callbacks, and `key()` returns `true` if it consumed the key. While a game is playing with no card open, only Escape is consumed, so WASD, arrows and Space reach the keyboard players. When a text field has focus, typing keys are left alone. The leader's phone remote reuses the same handlers through `nav.phone(action)`.
+
+<Check
+  q="A game is running with no card open. A keyboard player presses Space. Who gets it?"
+  options={["The navigation helper", "The debug dock", "The keyboard players — during play nav only consumes Escape", "Nobody"]}
+  answer={2}
+  explain="`nav.key` returns false for everything but Escape while playing, so the key falls through to the keyboard players."
+/>
+</Step>
+
+<Step title="Tournament mode, briefly">
+[tournament.js](gh:web/shell/tournament.js) is pure game-show logic:
+
+- `createTournament` draws a random line-up (3–12 games, default 6) from games that fit the player count, with a seeded shuffle (the same `mulberry32` as the game kit).
+- `placings(scores, startedIds, lowerIsBetter)` ranks a round with standard competition ranking (ties share the place); a player who started but has no score is placed last.
+- `recordRound` gives **3 / 2 / 1 points** to 1st / 2nd / 3rd (`const POINTS = [3, 2, 1]`).
+- `standings` sorts by **average points per round played**, then by number of 1st, 2nd, 3rd places. Averages mean someone who joined late isn't punished for rounds they missed.
+- `finalResults` leaves out players who left having played fewer than half the counted rounds.
+
+`tournament-flow.js` drives the cards and rounds; `tournament-view.js` draws them.
+
+<Check
+  type="input"
+  q="A player joined for the last 2 of 6 rounds and won both. What is their average?"
+  answer={["3", "3.0", "3.00"]}
+  placeholder="points per round"
+  explain="3 + 3 = 6 points over 2 rounds = 3.00. Someone who came 2nd in all 6 has 12 / 6 = 2.00, so the late player ranks ahead."
+/>
+</Step>
+
+<Step title="The debug dock">
+With Developer mode on (Options › Developer), `` ` `` or F2 opens [debug-dock.js](gh:web/shell/debug-dock.js):
+
+- **Console** — a 500-line ring buffer of game logs, warnings, errors and platform events.
+- **Players** — live input per player, fed by `noteInput`.
+- **Bots** — add or remove bots and pick their mode.
+- **Perf** — FPS, frame times, and the time controls from Module 11.
+
+Its pure parts (`createConsoleBuffer`, `createInputStats`, `rosterEvents`…) are unit-tested. The DOM part puts every untrusted string in with `textContent`, never `innerHTML`, so a game's log line can't inject HTML into the host screen.
+
+<Check
+  q="Why does the dock insert game log lines with `textContent` and never `innerHTML`?"
+  options={["It's faster", "A game's log line is untrusted; with `innerHTML` it could inject HTML or script into the host screen", "`innerHTML` doesn't work in WebView2", "To keep line breaks"]}
+  answer={1}
+  explain="Anything a game sends is data, never markup."
+/>
+</Step>
+
+<Step title="Try it: watch the shell work">
+<Task id="watch-seats" title="Watch seats arrive">
+In [app.js](gh:web/shell/app.js), inside `onInput`, add as the first line:
+
+```js
+console.log("seat", f.seat, "seq", f.seq, "x", f.x.toFixed(2), "buttons", f.buttons, "presses", f.presses);
+```
+
+Reload the host screen (debug builds read `web/` from disk). Join with two phones (or a phone and the test-phone tab), start Coin Clash and watch the console. Which seat is which player? What happens to the log while the game is paused, and why? Remove the line afterwards.
+</Task>
+
+<Task id="store-test" title="Run and extend the store tests">
+```powershell
+node --import ./tests/js/register.mjs --test tests/js/store.test.mjs
+```
+
+Read [tests/js/store.test.mjs](gh:tests/js/store.test.mjs). Add one test: `createStore({ a: 1 })`, subscribe, `set({ b: 2 })`, and assert the subscriber got `{ a: 1, b: 2 }` as the new state and `{ a: 1 }` as `prev`, and that the unsubscribe function stops further calls.
+</Task>
+</Step>
+
+<Step title="Try it: reconnects, bots and a drawing">
+<Task id="trace-reconnect" title="Trace a reconnect">
+Join from a phone, start a game, then reload the phone page. Which branch of `diffPlayers` fires? Now turn the phone's Wi-Fi off for 10 seconds and back on. Which branches fire now, and what toasts appear?
+</Task>
+
+<Task id="bots-in-dock" title="Bots">
+Turn on Developer mode, open the dock (`` ` ``), add 3 bots in `wander` mode, start Coin Clash. In the Players tab, do bots show path `local`? Find the one line in app.js where a bot frame enters the game, and compare it with the line in `onInput`.
+</Task>
+
+<Task id="draw-state-machine" title="Draw it yourself">
+Without looking, draw the lobby / playing / paused state machine and label each arrow with its function and the `phase` message it sends to Rust. Check against "The game lifecycle".
+</Task>
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "Which of these does the Rust host own? (Pick all that apply.)", type: "multi", options: ["Seats, names and colours", "Join auth, kicks and the room key", "Which game is running", "Keyboard and bot input"], answer: [0, 1], explain: "Rust owns the room and the transport. The running game, the iframe and local input are the shell's." },
+    { q: "In `createStore`, why does `set` build a new object?", options: ["To be async", "So subscribers can compare `state` with `prev` to see what changed", "To deep-clone nested objects", "Because objects are frozen"], answer: 1, explain: "Changing in place would make `prev` and `state` the same object." },
+    { q: "Rust sends input with a seat number. How does the shell find the player?", options: ["It asks Rust", "`room.players.find(pl => pl.seat === f.seat)` in the latest room snapshot", "The frame includes the id", "From the game"], answer: 1, explain: "One byte of seat keeps the hot-path frame tiny; the snapshot maps it to a player." },
+    { q: "What does `epoch` let `diffPlayers` detect?", options: ["A rename", "A phone that reconnected so fast no snapshot showed it disconnected", "A kick", "A colour change"], answer: 1, explain: "The game still gets `reconnect`, and the SDK resets the stale press counters." },
+    { q: "Put the lifecycle functions in a normal game's order.", type: "order", items: ["`startGame()`", "`launch(manifest)`", "`pauseGame(by)`", "`resumeGame()`", "`endGame(scores)`"], explain: "Each sends a `phase` message to Rust so phones follow." },
+    { q: "What's the bug in this `onSend`?", code: "onSend: (to, data) => link.send({ t: \"send\", to, data }),", options: ["It should use `postMessage`", "It forwards to any `to` the game names — the real code only allows `\"all\"` or a real player id", "It sends too slowly", "Nothing"], answer: 1, explain: "Games are untrusted. `(to === \"all\" || isPlayerId(to))` filters what leaves the iframe." },
+    { q: "Why can't a game tell a bot from a phone?", options: ["Bots use WebRTC", "Bot frames have the same shape — `{ seq, buttons, x, y, presses }` — and go through the same `state.frame.input` call", "The SDK hides bot names", "Bots join through the QR code"], answer: 1, explain: "That's by design, so bots are realistic test players." },
+    { q: "In tournament standings, a late joiner won both of the last 2 rounds; another player came 2nd in all 6. Who ranks higher?", options: ["The player with 12 points", "The late joiner: average 3.00 beats 2.00", "They tie", "Neither — the late joiner is excluded"], answer: 1, explain: "Standings sort by average per round played. Only players who *left* with fewer than half the rounds are set aside." },
+  ]}
+/>
+</Step>

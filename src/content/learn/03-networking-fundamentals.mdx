@@ -1,0 +1,399 @@
+export const meta = { title: "Networking fundamentals", description: "Just enough networking to understand every arrow: addresses, TCP vs UDP, WebSocket, WebRTC, NAT and origins.", module: 3, hours: 6, order: 3 };
+
+<Step title="Same Wi-Fi, still can't connect?">
+Your phone and laptop are on the same Wi-Fi. You scan the QR code. The phone says the address is unreachable. How can that be?
+
+By the end of this module you'll know — and you'll know why HotTake sends game input over a channel that is *allowed to lose packets*, which sounds crazy until you see what the alternative does.
+
+This module is mostly theory, but every idea points at the HotTake code that uses it. You'll read that code properly in Modules 04–08.
+
+<Check
+  q="Which sounds like the better deal for a game controller sending its stick 60 times a second?"
+  options={["Every packet arrives, in order, even if some arrive late", "The newest packet arrives as fast as possible, even if an old one is lost"]}
+  answer={1}
+  explain="Hold that thought. The newest stick position makes every older one useless — this whole module builds to why."
+/>
+</Step>
+
+<Step title="Addresses and ports">
+Every device on a network has an **IP address**. HotTake uses IPv4: four numbers from 0 to 255, like `192.168.1.23`.
+
+A **port** (0–65535) picks one program on that device. `192.168.1.23:47801` names one program on one machine. A program **listens** (or **binds**) on a port; others connect to it.
+
+Some ranges are reserved for **private networks**. Routers hand them out, and the internet can't reach them:
+
+| Range | Typical use |
+|---|---|
+| `192.168.0.0 – 192.168.255.255` | Home routers |
+| `10.0.0.0 – 10.255.255.255` | Offices, some routers, VPNs |
+| `172.16.0.0 – 172.31.255.255` | Offices, Docker, WSL |
+| `127.0.0.1` (loopback) | "This same computer". Never leaves the machine |
+
+A laptop usually has several adapters: Wi-Fi, Ethernet, and virtual ones for WSL, Docker, Hyper-V or a VPN. Only some are reachable from a phone.
+
+<Check
+  q="What does the port in `192.168.1.23:47801` identify?"
+  options={["The Wi-Fi network", "One program on that device", "The phone that's connecting", "The router"]}
+  answer={1}
+  explain="The IP address names the device; the port names a program on it."
+/>
+</Step>
+
+<Step title="Which address goes in the QR code?">
+The host has to guess which of the laptop's addresses a phone can reach. That's `pick_lan` in [net.rs](gh:crates/host-core/src/net.rs):
+
+```rust
+const VIRTUAL_ADAPTER_HINTS: [&str; 9] =
+    ["vethernet", "virtualbox", "vmware", "wsl", "hyper-v", "docker", "tailscale", "zerotier", "loopback"];
+
+fn rank(ip: Ipv4Addr) -> Option<u8> {
+    let o = ip.octets();
+    match (o[0], o[1]) {
+        // The laptop's own hotspot / direct link comes after the shared Wi-Fi: other phones
+        // join the Wi-Fi, the hotspot is the fallback (or the only choice when it's on).
+        _ if is_windows_hotspot(ip) => Some(1),
+        (192, 168) => Some(0),
+        (10, _) => Some(2),
+        (172, 16..=31) => Some(3),
+        _ => None,
+    }
+}
+```
+
+As a recipe:
+
+1. Throw away adapters whose name looks virtual (`vEthernet (WSL)`, `Docker`, …).
+2. Rank the rest: `192.168.x.x` first, then the Windows hotspot, then `10.x`, then `172.16–31.x`. Anything else (a public address, `169.254.x.x`) gets `None` and is dropped.
+3. Keep at most four.
+
+<Check
+  type="multi"
+  q="Which of these does `pick_lan` drop? (Pick all that apply.)"
+  options={["`192.168.1.5` on \"Wi-Fi\"", "`172.20.0.1` on \"vEthernet (WSL)\"", "`10.0.0.7` on \"Ethernet\"", "`8.8.8.8` on \"Ethernet\""]}
+  answer={[1, 3]}
+  explain="The WSL adapter's name matches a virtual hint; `8.8.8.8` isn't a private range, so `rank` returns `None`. The other two are kept, `192.168…` first."
+/>
+</Step>
+
+<Step title="AP isolation and the hotspot escape hatch">
+Back to the opening mystery. Many guest, office and ISP routers turn on **AP isolation** (client isolation): the router refuses to pass traffic between two Wi-Fi devices. Both are "on the same Wi-Fi", yet the phone can't reach the laptop.
+
+The escape hatch: `is_windows_hotspot` looks for `192.168.137.x`, because **Windows Mobile Hotspot always uses `192.168.137.1`**. Turn the hotspot on and the phones join the laptop directly; the router is out of the picture.
+
+The address list refreshes every 3 seconds (`LAN_REFRESH` in [lib.rs](gh:crates/host-core/src/lib.rs)), so switching the hotspot on mid-party adds a join address within seconds.
+
+<Task id="your-addresses" title="Your addresses">
+List your adapters and predict what `pick_lan` keeps:
+
+```powershell
+Get-NetIPAddress -AddressFamily IPv4 | Select-Object InterfaceAlias, IPAddress
+```
+
+Start `npm run dev` in the app repo and compare with the `Phone (LAN):` lines it prints. Did you predict right?
+</Task>
+
+<Check
+  q="A café's Wi-Fi blocks device-to-device traffic. What gets phones connected without touching the router?"
+  options={["Restart HotTake", "Turn on Windows Mobile Hotspot and join the phones to the laptop", "Use the 10.x address instead", "Disable the firewall"]}
+  answer={1}
+  explain="With the hotspot, phones talk to the laptop directly on `192.168.137.1`. Online play is the other workaround."
+/>
+</Step>
+
+<Step title="TCP and UDP">
+Two transport protocols carry almost all traffic:
+
+- **TCP** gives a reliable, ordered stream of bytes. If a packet is lost, TCP resends it, and the receiver **holds back everything after it** until the gap is filled. HTTP and WebSockets use TCP.
+- **UDP** sends single packets (datagrams). No resends, no ordering. A lost packet is simply gone. Video calls, voice and fast games use UDP.
+
+Play with the difference. Raise the packet loss and watch what each side delivers to the game:
+
+<LossyLink />
+
+<Check
+  q="In the visual, a packet is lost. What does the TCP side deliver to the game while it waits for the resend?"
+  options={["The newer packets, immediately", "Nothing — the newer packets wait behind the missing one", "A copy of the previous packet", "An error"]}
+  answer={1}
+  explain="That's head-of-line blocking: TCP won't hand over packet 11 until packet 10 has been resent and received."
+/>
+</Step>
+
+<Step title="Head-of-line blocking">
+A phone sends its stick 60 times a second over TCP. Packet 10 is lost on the Wi-Fi. Packets 11, 12, 13… arrive fine, but TCP **won't give them to the program** until packet 10 has been resent and received — at least one round trip. Meanwhile the game sees no input at all, then a burst of stale positions.
+
+That's **head-of-line blocking**: the first item in line blocks everything behind it. For game input it's exactly wrong. The newest stick position makes every older one useless; better to lose packet 10 and use packet 11 straight away.
+
+This is the whole reason HotTake sends input over an *unreliable, unordered* WebRTC data channel (UDP underneath), and only falls back to the WebSocket (TCP) when WebRTC fails. The research measured 350–1200 ms of lag over a tunnelled WebSocket on mobile data.
+
+<Callout kind="decision" title="D6 · Unreliable, unordered input">
+[Why WebRTC data channels, with WebSocket as fallback](/learn/decisions#d6-input-over-an-unreliable-unordered-webrtc-data-channel-websocket-as-fallback).
+</Callout>
+
+<Check
+  type="input"
+  q="A phone sends 60 packets a second. Packet 30 is lost and the resend takes 80 ms. Over TCP, roughly how many later packets wait behind it?"
+  answer={["5", "4", "five", "about 5", "4 or 5", "4-5"]}
+  placeholder="a number"
+  explain="80 ms ÷ 16.7 ms ≈ 5 packets stuck. Over an unordered, no-retransmit channel you'd lose one 16 ms sample instead."
+/>
+</Step>
+
+<Step title="Nagle's algorithm">
+TCP has an optimisation called **Nagle's algorithm**: it waits a little to batch small writes into one packet. Great for bulk data, terrible for a 10-byte input frame. HotTake turns it off for every TCP connection (`TCP_NODELAY`), in `start()` in [lib.rs](gh:crates/host-core/src/lib.rs):
+
+```rust
+// Disable Nagle so small input frames to the shell/phones are never batched.
+let http = http.tap_io(|tcp| {
+    let _ = tcp.set_nodelay(true);
+});
+```
+
+<Check
+  q="Why does HotTake call `set_nodelay(true)`?"
+  options={["To make connections encrypted", "To stop TCP delaying small writes so it can batch them", "To disable resends", "To allow more connections"]}
+  answer={1}
+  explain="Nagle batching adds delay to tiny frames. `TCP_NODELAY` sends each write immediately."
+/>
+</Step>
+
+<Step title="HTTP in five minutes">
+**HTTP** is request/response over TCP. The browser sends:
+
+```text
+GET /host/catalog.json HTTP/1.1
+Host: 127.0.0.1:47801
+Origin: http://127.0.0.1:47801
+```
+
+The server answers with a status (`200 OK`, `403 Forbidden`, `404 Not Found`), **headers** and a body. Headers carry a lot of HotTake's security (Module 08):
+
+- `Host` — which name the browser thinks it's talking to. HotTake checks it.
+- `Origin` — which page made the request. Browsers always send it for WebSockets.
+- `Content-Security-Policy` (CSP) — the server tells the browser what the page may load and connect to.
+
+All routes live in `main_router` and `games_router` in [http.rs](gh:crates/host-core/src/http.rs): the phone page is `GET /`, the phone socket `/ws`, the host screen `/host/`, its socket `/host/ws`.
+
+<Check
+  q="Which header tells the server which web page made the request?"
+  options={["`Host`", "`Origin`", "`Content-Security-Policy`", "`Upgrade`"]}
+  answer={1}
+  explain="`Host` is the name the browser is talking to; `Origin` is the page that initiated the request."
+/>
+</Step>
+
+<Step title="WebSocket: a pipe that starts as HTTP">
+HTTP is one request, one answer. A controller needs a connection that stays open so *either* side can send any time. That's a **WebSocket**. It starts as an ordinary HTTP request with special headers:
+
+```text
+GET /ws HTTP/1.1
+Host: 192.168.1.23:47801
+Upgrade: websocket
+Connection: Upgrade
+Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==
+```
+
+The server answers `101 Switching Protocols`, and from then on the same TCP connection carries **frames** both ways: **text** (HotTake uses JSON) or **binary** (input packets).
+
+```js
+const ws = new WebSocket(`ws://${location.host}/ws`);
+ws.binaryType = "arraybuffer";          // binary frames arrive as ArrayBuffer, not Blob
+ws.onopen = () => ws.send(JSON.stringify({ t: "hello", name: "Ana" }));
+ws.onmessage = (ev) => console.log(ev.data);
+```
+
+That's almost exactly the start of `Connection.open()` in [net.js](gh:web/controller/net.js). Every phone has one WebSocket to `/ws` for joining, lobby state, layouts, game messages and the WebRTC handshake — and for input when WebRTC isn't available.
+
+<Task id="watch-the-websocket" title="Watch the WebSocket">
+Open the test-phone URL printed by `npm run dev` in Edge or Chrome, press F12 → **Network** → filter **WS** → click the `ws` row → **Messages**. Join. Find your `hello` and the `welcome` and `lobby` replies. Start a game and watch the binary frames. How often do they arrive while you hold a key? While you hold nothing?
+</Task>
+
+<Check
+  type="input"
+  q="Which HTTP status code accepts a WebSocket upgrade?"
+  answer={["101", "101 switching protocols"]}
+  placeholder="a status code"
+  explain="`101 Switching Protocols`: the TCP connection stops speaking HTTP and starts carrying WebSocket frames."
+/>
+</Step>
+
+<Step title="WebRTC signalling and SDP">
+A web page can't open a raw UDP socket. **WebRTC** is the browser API that gets you UDP anyway — built for video calls, but it also offers **data channels** for any bytes. Learn its layers top-down.
+
+First, two peers must agree how to talk. Each describes itself in an **SDP** (Session Description Protocol) text blob: which channels it wants, its encryption fingerprint, and how to reach it. One side makes an **offer**, the other an **answer**.
+
+WebRTC doesn't say how offer and answer travel. That's **signalling**, and you build it yourself. In HotTake the phone makes the offer and sends it over its WebSocket as `{ "t": "rtcOffer", "sdp": "…" }`; the Rust host replies `{ "t": "rtcAnswer", "sdp": "…" }`. (Module 07.)
+
+<Check
+  q="How do HotTake's WebRTC offer and answer travel between phone and host?"
+  options={["Over a STUN server", "Over the phone's existing WebSocket, as `rtcOffer` / `rtcAnswer` messages", "Inside the QR code", "Over the data channel itself"]}
+  answer={1}
+  explain="WebRTC leaves signalling to you. HotTake reuses the WebSocket it already has."
+/>
+</Step>
+
+<Step title="ICE candidates">
+Inside the SDP are **ICE candidates**: addresses where a peer *might* be reachable.
+
+| Candidate | Meaning |
+|---|---|
+| **host** | An address of the device itself, e.g. `192.168.1.23:47815` |
+| **srflx** (server reflexive) | The public address a router maps you to, learned from a STUN server |
+| **relay** | An address on a TURN relay server |
+
+**ICE** (Interactive Connectivity Establishment) tries pairs of candidates from both sides and picks the best one that works. On the same Wi-Fi, a host pair wins and traffic never leaves the room.
+
+**Trickle ICE** sends candidates one by one as they're found. HotTake does **not** trickle: both sides wait for gathering to finish and put every candidate inside the one SDP. Simpler signalling — one message each way.
+
+<Check
+  q="Two devices on the same Wi-Fi. Which candidate pair does ICE normally pick?"
+  options={["relay ↔ relay", "srflx ↔ srflx", "host ↔ host", "Whichever arrived first"]}
+  answer={2}
+  explain="Host candidates are direct local addresses: the shortest path, never leaving the room."
+/>
+</Step>
+
+<Step title="NAT, STUN and TURN">
+Your home router does **NAT** (Network Address Translation): many private devices share one public address. From outside, nobody can connect *in* unless the device inside sent something out first.
+
+- A **STUN** server answers one question: "what public address and port do you see me coming from?" That gives a srflx candidate. HotTake uses `stun:stun.cloudflare.com:3478` for online play.
+- Some networks — especially mobile carriers with **CGNAT** (carrier-grade NAT) — block direct links even with STUN. Then a **TURN** server relays every packet. It still uses UDP, so it still beats a TCP WebSocket.
+
+On the LAN no ICE servers are needed: host candidates are enough. Online (phone page loaded over HTTPS through the tunnel) the phone gets STUN, plus TURN credentials when configured. See `ICE_SERVERS` in [net.js](gh:web/controller/net.js) and `browser_ice_servers` in [online.rs](gh:crates/host-core/src/online.rs). Module 14 covers online play.
+
+<Check
+  type="order"
+  q="Order the ways a phone on mobile data tries to reach the laptop, from best to last resort."
+  items={["Direct WebRTC via STUN (srflx candidates)", "WebRTC relayed through TURN (still UDP)", "WebSocket through the Cloudflare tunnel (TCP)"]}
+  explain="Direct UDP first; if carrier NAT blocks it, relayed UDP; and only then TCP, which suffers head-of-line blocking."
+/>
+</Step>
+
+<Step title="DTLS and SCTP: what a data channel is made of">
+Once ICE has a working UDP path:
+
+- **DTLS** (TLS for datagrams) encrypts it. WebRTC is always encrypted — that's why the Rust host needs a TLS crypto library (the `install_crypto_provider` story in Module 06).
+- **SCTP** runs on top and provides **data channels**. SCTP can be reliable or not, ordered or not, *per channel*:
+
+```js
+pc.createDataChannel("input", { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 });
+```
+
+- `ordered: false` — deliver packets as they arrive; don't hold back for earlier ones (no head-of-line blocking).
+- `maxRetransmits: 0` — never resend a lost packet.
+- `negotiated: true, id: 1` — both sides create the channel themselves with the same id, so no extra message announces it.
+
+That exact line is in `startRtc()` in [net.js](gh:web/controller/net.js); the Rust side mirrors it in [rtc.rs](gh:crates/host-core/src/rtc.rs).
+
+<Task id="read-the-stack" title="Read the stack in Rust">
+Open [rtc.rs](gh:crates/host-core/src/rtc.rs) and find the three channel options above in their Rust spelling.
+</Task>
+
+<Check
+  type="multi"
+  q="Which options make HotTake's input channel avoid head-of-line blocking and stale resends? (Pick all that apply.)"
+  options={["`ordered: false`", "`maxRetransmits: 0`", "`negotiated: true`", "`id: 1`"]}
+  answer={[0, 1]}
+  explain="`negotiated` and `id` only save a handshake message. Unordered + no retransmits is what makes it behave like plain UDP."
+/>
+</Step>
+
+<Step title="The whole stack">
+```text
+ your bytes (HotTake input packet, 10 bytes)
+ ───────────────────────────────────────────
+ SCTP      data channel "input", unordered, no retransmits
+ DTLS      encryption
+ ICE       chooses the path (host / srflx / relay)
+ UDP       datagrams
+ IP        192.168.1.23 → 192.168.1.10
+```
+
+<Check
+  type="order"
+  q="Put the layers in order from your bytes (top) down to the network (bottom)."
+  items={["SCTP data channel", "DTLS encryption", "ICE-chosen path", "UDP", "IP"]}
+  explain="Your bytes ride in an SCTP channel, encrypted by DTLS, over the UDP path ICE picked, over IP."
+/>
+</Step>
+
+<Step title="Origins and sites">
+An **origin** is scheme + host + port. `http://127.0.0.1:47801` and `http://127.0.0.1:47802` are **different origins**. The browser keeps origins apart: one can't read the other's DOM, cookies or storage.
+
+A **site** is looser: roughly scheme + host, *ignoring the port*. So those two origins are the **same site**. That matters for performance — Chromium puts same-site pages in the same renderer process by default, which HotTake fixes with the `Origin-Agent-Cluster` header (Module 16).
+
+The host screen lives on `:47801` and every game on `:47802`. Because they're different origins, a game in an iframe can't reach into the host screen, even though both are on `127.0.0.1`.
+
+<Callout kind="decision" title="D10 · Games on a second origin">
+[Why a second port makes the sandbox work](/learn/decisions#d10-games-in-a-sandboxed-iframe-on-a-second-origin).
+</Callout>
+
+<Check
+  q="`http://127.0.0.1:47801` and `http://127.0.0.1:47802` are…"
+  options={["The same origin and the same site", "Different origins but the same site", "Different origins and different sites", "The same origin but different sites"]}
+  answer={1}
+  explain="Origins include the port; sites ignore it."
+/>
+</Step>
+
+<Step title="Secure contexts">
+Some browser features only work in a **secure context**: a page served over HTTPS, or from `localhost`. Examples: the Screen Wake Lock API (keep the screen on), motion sensors, the Gamepad API in some browsers, `crypto.subtle`.
+
+A phone opening `http://192.168.1.23:47801/` is **not** a secure context: plain HTTP and not localhost. So on the LAN, `navigator.wakeLock` is missing and the screen may dim during a long game. The code checks first — `requestWakeLock` in [fullscreen.js](gh:web/controller/fullscreen.js) starts with `if (!nav?.wakeLock || wakeLock) return;`. Over the online address (HTTPS through the tunnel) it works.
+
+This trade-off was accepted on purpose: **local-first** costs the secure context on the LAN.
+
+<Callout kind="decision" title="D1 · Local-first">
+[What it buys and what it costs](/learn/decisions#d1-local-first-the-laptop-is-the-server).
+</Callout>
+
+<Check
+  q="Why does a phone get Wake Lock over the online address but not over the LAN?"
+  options={["The LAN is too slow", "Wake Lock needs a secure context: the online page is HTTPS, the LAN page is plain HTTP on an IP", "Cloudflare adds Wake Lock", "Phones block Wake Lock on Wi-Fi"]}
+  answer={1}
+  explain="HTTPS (or localhost) is required. `http://192.168…` is neither."
+/>
+</Step>
+
+<Step title="Every path a byte can take">
+| From → to | Transport | Why |
+|---|---|---|
+| Phone → host: join, lobby, layout | WebSocket `/ws` (TCP) | Must arrive, must be in order |
+| Phone → host: input + ping | WebRTC data channel (UDP), else WebSocket | Newest wins; never stall |
+| Host → host screen | WebSocket `/host/ws` on loopback (TCP) | Same machine: no loss, under 1 ms |
+| Host screen → game | `MessagePort` (in-browser, no network) | Different origin, same browser |
+| Phone (online) → host | HTTPS/WSS through Cloudflare Tunnel; WebRTC via STUN/TURN | Reach a laptop behind NAT |
+
+<Task id="who-is-listening" title="Who is listening">
+With the host running:
+
+```powershell
+Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 47801,47802 | Select-Object LocalAddress, LocalPort
+```
+
+You should see 47801 on `0.0.0.0` (every adapter) and 47802 on `127.0.0.1` (this machine only). Write down why you think that difference matters — Module 08 has the answer. Also try `netstat -ano | findstr 4780` after a phone joins to find the UDP ports.
+</Task>
+
+<Check
+  q="Why is it fine for the host → host screen link to be TCP?"
+  options={["TCP is faster than UDP", "It's loopback on the same machine: no packet loss, so no head-of-line stalls", "The host screen can't use UDP for security reasons", "It only carries JSON"]}
+  answer={1}
+  explain="Head-of-line blocking only hurts when packets get lost. Loopback doesn't lose them."
+/>
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "What's the difference between an IP address and a port?", options: ["They're the same thing", "The address names a device; the port names one program on it", "The port names the network; the address names the program", "Ports are only for UDP"], answer: 1, explain: "`192.168.1.23:47801` = this device, that program." },
+    { q: "Which addresses does `pick_lan` drop? (Pick all that apply.)", type: "multi", options: ["`192.168.1.5` on \"Wi-Fi\"", "`172.20.0.1` on \"vEthernet (WSL)\"", "`10.0.0.7` on \"Ethernet\"", "`8.8.8.8`"], answer: [1, 3], explain: "Virtual adapter names and non-private ranges are dropped." },
+    { q: "What is AP (client) isolation?", options: ["A router setting that blocks traffic between Wi-Fi clients", "A Windows firewall rule", "A WebRTC privacy feature", "Phones refusing local addresses"], answer: 0, explain: "Fix: turn it off, use Windows Mobile Hotspot (`192.168.137.1`), or play online." },
+    { q: "Which sentence describes head-of-line blocking?", options: ["A slow phone blocks the others", "On a reliable ordered stream, one lost packet holds back every later packet until it's resent", "The first player to join blocks the room", "UDP drops packets at the head of the queue"], answer: 1, explain: "Newer data gets delayed by old data — wrong for game input." },
+    { q: "What does `set_nodelay(true)` turn off?", type: "input", answer: ["nagle", "nagle's algorithm", "nagles algorithm", "nagle algorithm"], placeholder: "an algorithm's name", explain: "Nagle's algorithm batches small writes; `TCP_NODELAY` disables it so 10-byte frames go immediately." },
+    { q: "What status code accepts a WebSocket upgrade?", type: "input", answer: ["101"], placeholder: "a number", explain: "`101 Switching Protocols`." },
+    { q: "Match the WebRTC piece to its job: which one relays every packet when no direct path works?", options: ["SDP", "ICE", "STUN", "TURN"], answer: 3, explain: "SDP describes a peer, ICE picks a path, STUN reveals your public address, TURN relays." },
+    { q: "What do `ordered: false` and `maxRetransmits: 0` mean together?", options: ["Encrypted and compressed", "Deliver packets as they arrive and never resend lost ones", "Retry forever but in any order", "Only one packet in flight"], answer: 1, explain: "That's UDP-like behaviour: no head-of-line blocking, no stale resends." },
+    { q: "Are `http://127.0.0.1:47801` and `http://127.0.0.1:47802` the same origin? The same site?", options: ["Same origin, same site", "Different origins, same site", "Different origins, different sites", "Same origin, different sites"], answer: 1, explain: "Ports split origins but not sites." },
+    { q: "Why no Wake Lock for a phone joined over the LAN?", options: ["Wake Lock needs a secure context (HTTPS or localhost); the LAN page is plain HTTP", "The host disables it", "LAN pages can't run JavaScript APIs", "It drains the battery"], answer: 0, explain: "The online address is HTTPS through the tunnel, so it gets Wake Lock." },
+  ]}
+/>
+</Step>

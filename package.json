@@ -12,9 +12,10 @@
     "upload:release": "node --env-file=.env.local scripts/upload-release.mjs",
     "vendor:ascii": "node scripts/vendor-ascii.mjs",
     "generate:social": "tsx --env-file-if-exists=.env.local scripts/generate-social.tsx",
-    "predev": "node scripts/docs-index.mjs && npm run generate:social",
-    "prebuild": "node scripts/docs-index.mjs && npm run generate:social",
-    "admin:hash": "node scripts/admin-hash.mjs"
+    "predev": "node scripts/docs-index.mjs && node scripts/learn-index.mjs && npm run generate:social",
+    "prebuild": "node scripts/docs-index.mjs && node scripts/learn-index.mjs && npm run generate:social",
+    "admin:hash": "node scripts/admin-hash.mjs",
+    "learn:index": "node scripts/learn-index.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",

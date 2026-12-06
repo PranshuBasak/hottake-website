@@ -1,0 +1,497 @@
+export const meta = { title: "The phone controller", description: "From scanning the QR code to holding a gamepad: the connection, reconnects, the pure pad state, touch input and the two-speed send loop.", module: 9, hours: 5, order: 9 };
+
+<Step title="From QR code to gamepad">
+Someone scans the QR code. Ten seconds later they're jumping in Coin Clash with their thumb. In between, the phone has opened a WebSocket, joined a seat, upgraded to WebRTC, drawn a gamepad and started sending 10-byte packets up to 60 times a second.
+
+Everything lives in [web/controller](gh:web/controller), served by the host on the main origin at `/` and `/controller/*`:
+
+| File | Job |
+|---|---|
+| [index.html](gh:web/controller/index.html) | The single page: top bar, join form, lobby, paused screen, pad container |
+| [app.js](gh:web/controller/app.js) | The wiring: join flow, which screen to show, the send loop |
+| [net.js](gh:web/controller/net.js) | `Connection`: WebSocket, WebRTC upgrade, reconnect, ping |
+| [rtc-retry.js](gh:web/controller/rtc-retry.js) | Retries a dropped WebRTC link in the background |
+| [pad.js](gh:web/controller/pad.js) | `PadState` (pure) and `mountPad` (the touch UI) |
+| [screens.js](gh:web/controller/screens.js) | `screenFor` (pure) and the lobby / pause screens |
+| [fullscreen.js](gh:web/controller/fullscreen.js) | Fullscreen, landscape lock, wake lock, the iPhone home-screen tip |
+| [phone-screen.js](gh:web/controller/phone-screen.js) | A game's own view on the phone (Gravel Rush) |
+
+No framework, no build step: each file is an ES module with absolute imports like `/shared/codec.js`. And the logic that can be pure **is** pure (`PadState`, `screenFor`, `SwipeDetector`, `median`, `createRtcRetry`), so Node can test it without a browser.
+
+<Check
+  q="Why are `PadState` and `screenFor` written as pure code with no DOM?"
+  options={["To make the page load faster", "So Node unit tests can run them without a browser", "Because phones don't support the DOM", "To hide them from the host"]}
+  answer={1}
+  explain="Pure logic is easy to test; the DOM code around it stays thin."
+/>
+</Step>
+
+<Step title="The join flow">
+The QR code encodes a URL like `http://192.168.1.23:47801/#k=Ab3dEf…`. The part after `#` is the **fragment**: browsers never send it to the server, so the room key doesn't appear in request logs.
+
+```js
+const params = new URLSearchParams(location.hash.slice(1));
+// The room key from the QR link. It changes when the host kicks someone; then the phone falls
+// back to the 4-letter code shown on the screen.
+let roomKey = params.get("k");
+```
+
+With a key, the "Room code" field is hidden. The name field is pre-filled from `localStorage` (`hottake:name`), so returning players just tap Join. `join()` checks the input, saves the name, calls `enterPlayMode()` (fullscreen, landscape, wake lock — browsers only allow fullscreen from a tap, so it must happen inside the click handler) and creates the connection:
+
+```js
+conn = new Connection(
+  { name, key: roomKey, code },
+  {
+    onWelcome: (m) => { setMe(m.name, m.color); show(null); screens.render({ phase: "lobby", vip: false }, "lobby"); },
+    onLobby,
+    onMsg: (data) => { phoneScreen.receive(data); if (data && typeof data.toast === "string") toast(data.toast); /* … */ },
+    onStatus,
+    onReject: (reason) => { /* "full", "slow-down", "bad-key" → a message on the join form */ },
+  },
+);
+```
+
+`onReject` turns the host's reasons into plain sentences. A `bad-key` with a QR key means the key was rotated by a kick, so the phone asks for the 4-letter code instead.
+
+<Callout kind="decision" title="D2 · Phones join in the browser">
+QR → URL with a `#k=` key → `hello`. No install. [The decision](/learn/decisions#d2-phones-join-in-the-browser-no-app).
+</Callout>
+
+<Check
+  q="Why is the room key in the URL fragment (`#k=…`) and not the query string (`?k=…`)?"
+  options={["Fragments are encrypted", "Browsers never send the fragment to the server, so the key stays out of request lines and logs", "Query strings can't hold base64", "QR codes can't encode `?`"]}
+  answer={1}
+  explain="The page's JavaScript still reads it from `location.hash`."
+/>
+</Step>
+
+<Step title="Saying hello, and surviving a reload">
+```js
+open() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.binaryType = "arraybuffer";
+  this.ws = ws;
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ t: "hello", name: this.creds.name, playerId: this.playerId, key: this.creds.key ?? null, code: this.creds.code ?? null }));
+  };
+  // …
+}
+```
+
+The socket goes to the same host that served the page, so it works on any LAN address and through the tunnel (`https:` → `wss:`). The first message is always `hello` — the JSON form of `PhoneIn::Hello`.
+
+```js
+const SESSION_KEY = "hottake:session";
+// in the constructor:
+const s = loadSession();
+if (s && (s.key === creds.key || (creds.code && s.code === creds.code?.toUpperCase()))) this.playerId = s.playerId;
+```
+
+On `welcome`, the phone saves `{ playerId, key, code }` in `sessionStorage`. If the page reloads or the socket drops, the next `hello` carries the old `playerId`, and `Room::admit` gives back the same seat **without the key** (Module 05). `sessionStorage` is per tab, so two tabs on one phone are two players. The saved session is only reused for the same room (same key or code).
+
+<Check
+  q="A player reloads the page 20 seconds after joining. Why do they get their old seat back?"
+  options={["The host remembers their IP address", "The phone sends its saved `playerId` in `hello`, and the seat is still held", "The QR code contains the seat number", "Reloads never close the WebSocket"]}
+  answer={1}
+  explain="`sessionStorage` survives the reload; the 60 s hold keeps the seat; a known `playerId` needs no key."
+/>
+</Step>
+
+<Step title="Reconnecting, and when not to">
+```js
+const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000];
+
+ws.onclose = (ev) => {
+  if (this.ws !== ws) return;
+  this.rtcRetry.cancel();
+  this.teardownRtc();
+  if (this.closedForGood || ev.code === 4000 && ["kicked", "replaced", "bad-key", "full", "slow-down"].includes(ev.reason)) {
+    this.closedForGood = true;
+    this.closeReason = ev.reason || this.closeReason;
+    this.setStatus("closed");
+    return;
+  }
+  this.setStatus("offline");
+  const delay = RECONNECT_DELAYS_MS[Math.min(this.attempt, RECONNECT_DELAYS_MS.length - 1)];
+  this.attempt++;
+  this.retryTimer = setTimeout(() => this.open(), delay);
+};
+```
+
+- **Back-off.** Retry after 0.5 s, then 1, 2, 4, 4, 4… A phone waking from sleep reconnects fast; a dead host isn't hammered. `attempt` resets on `welcome`.
+- **Close code 4000 + a reason** is how the host says "don't come back". A kicked phone must not reconnect, and a phone replaced by another tab must not fight it.
+- **`if (this.ws !== ws) return;`** — an old socket's late `onclose` must not touch the new socket. The same "is this still the current one?" guard as `is_current` in Rust.
+
+The constructor also listens for `visibilitychange`: when the screen comes back on and the connection is offline, it calls `open()` at once instead of waiting for the timer.
+
+<Callout kind="decision" title="D9 · The reconnect hold">
+`sessionStorage` + `playerId` in `hello`, with a 0.5–4 s back-off. [The decision](/learn/decisions#d9-seats-a-60-second-reconnect-hold-and-the-leader).
+</Callout>
+
+<Check
+  type="multi"
+  q="Which close reasons (with code 4000) stop the phone from reconnecting? (Pick all that apply.)"
+  options={["`kicked`", "`replaced`", "`bad-key`", "a Wi-Fi drop with no close reason"]}
+  answer={[0, 1, 2]}
+  explain="`kicked`, `replaced`, `bad-key`, `full` and `slow-down` close for good. `replaced` matters: two tabs of one player reconnecting would replace each other forever. A plain drop just retries."
+/>
+</Step>
+
+<Step title="The WebRTC upgrade, briefly">
+On `welcome` the phone calls `startRtc()` (Module 07 covers it in depth): an `RTCPeerConnection`, a negotiated unordered channel `{ negotiated: true, id: 1, ordered: false, maxRetransmits: 0 }`, wait for ICE gathering (1.5 s on the LAN, 3 s online), send the offer as `rtcOffer` over the WebSocket, apply the `rtcAnswer`. When the channel opens, `path` becomes `"rtc"`.
+
+If it drops, `lostRtc()` falls back to the WebSocket at once and asks `rtc-retry.js` to try again after 1, 2, 5, 10, 20 s. Input never stops — `sendPacket` picks the best open path for every packet:
+
+```js
+sendPacket(bytes) {
+  if (this.dc?.readyState === "open") {
+    try { this.dc.send(bytes); return; } catch { /* fall through to websocket */ }
+  }
+  if (this.ws?.readyState === WebSocket.OPEN && this.status === "online") this.ws.send(bytes);
+}
+```
+
+<Callout kind="decision" title="D6 · Unreliable channel, WebSocket fallback">
+[Why input prefers a channel that never retransmits](/learn/decisions#d6-input-over-an-unreliable-unordered-webrtc-data-channel-websocket-as-fallback).
+</Callout>
+
+<Check
+  q={'The data channel exists but its `readyState` is `"connecting"`. Where does `sendPacket` send the packet?'}
+  options={["Nowhere; it waits", "The data channel anyway", "The WebSocket, if it's open and the phone is online", "Both"]}
+  answer={2}
+  explain="Only an *open* data channel is used. Anything else falls through to the WebSocket."
+/>
+</Step>
+
+<Step title="Ping without synchronised clocks">
+```js
+const PING_INTERVAL_MS = 500;
+const RTT_REPORT_MS = 2000;
+
+ping() {
+  if (this.status !== "online") return;
+  this.sendPacket(encodePing(this.pingSeq++, performance.now()));
+}
+```
+
+The ping carries the phone's **own** clock (`f64 sentAtMs`). The host echoes it unchanged (`Packet::Ping` in `phone.rs`), so the phone computes `performance.now() - sentAtMs` — two readings of the same clock. Phone and laptop clocks are never in sync, so comparing them would be meaningless.
+
+`onBinary` keeps the last 20 samples and uses the **median**, which ignores the odd 300 ms spike. Every 2 s it reports `{ t: "rtt", ms }` so the host's F3 overlay can show each player's ping. Pings also keep the host's 15 s idle timeout from firing.
+
+<Check
+  q="Why does the phone use the median of 20 samples instead of the average?"
+  options={["It's faster to compute", "A single 300 ms spike barely moves the median but would drag an average up", "Averages need floating point", "The host requires it"]}
+  answer={1}
+  explain="The median is robust to outliers, so the pill shows typical latency, not the worst blip."
+/>
+</Step>
+
+<Step title="Which screen? screenFor">
+The host sends a `lobby` message whenever anything changes. The phone picks a screen with a pure function:
+
+```js
+export function screenFor(m) {
+  if (m?.phase === "paused") return m.vip ? "paused-leader" : "paused";
+  if (m?.phase === "playing" && m.layout?.type === "gamepad") return "pad";
+  if (m?.phase === "lobby" && m.vip) return "lobby-leader";
+  return "lobby";
+}
+```
+
+```js
+function onLobby(m) {
+  vibrateOn = m.vibrate === true;
+  setMe(m.name, m.color);
+  setPauseVisible(m.phase === "playing");
+  const screen = screenFor(m);
+  // … phone-screen handling …
+  if (screen === "pad") return showPad(m.layout);
+  hidePad();
+  show(null);
+  screens.render(m, screen);
+}
+```
+
+The phone has almost no state of its own: the host says the phase and the layout; the phone draws it. That makes reconnects trivial — the first `lobby` after a reconnect restores everything.
+
+The **leader** (`vip`) gets a remote in the lobby: arrows, Select, Start, Back, tournament buttons. Each sends `{ t: "nav", key }` or `{ t: "menu", action }`, and the host checks leadership before passing it on. The pause button needs a 300 ms hold (`holdButton`), so a brushing thumb doesn't pause the game.
+
+<Check
+  type="input"
+  q={'What does `screenFor({ phase: "playing", vip: true, layout: { type: "waiting" } })` return?'}
+  answer={["lobby", "\"lobby\""]}
+  placeholder="a screen name"
+  explain="Not paused; playing but the layout isn't a gamepad; not in the lobby phase — so it falls through to `lobby` (watch the TV)."
+/>
+</Step>
+
+<Step title="PadState: the pure heart of the pad">
+```js
+export class PadState {
+  constructor({ twin = false, presses = null } = {}) {
+    this.twin = twin;
+    this.x2 = 0; this.y2 = 0;
+    this.buttons = 0;
+    const ok = Array.isArray(presses) && presses.length === MAX_BUTTONS && presses.every((n) => Number.isInteger(n) && n >= 0 && n <= 0xff);
+    this.presses = ok ? [...presses] : [0, 0, 0, 0];
+    this.x = 0; this.y = 0;
+  }
+  press(i) {
+    if (i < 0 || i >= MAX_BUTTONS) return false;
+    if (this.buttons & (1 << i)) return false;
+    this.buttons |= 1 << i;
+    this.presses[i] = (this.presses[i] + 1) & 0xff;
+    return true;
+  }
+  pulse(i) { /* counter + 1, nothing left held */ }
+  release(i) {
+    if (!(this.buttons & (1 << i))) return false;
+    this.buttons &= ~(1 << i);
+    return true;
+  }
+  // setStick, setStick2, #shape, snapshot …
+}
+```
+
+- `buttons` is a **bit mask**: bit 0 = button 0 held, bit 1 = button 1… One byte holds four buttons.
+- `presses[i]` is the **wrapping counter** from Module 04: `+ 1` then `& 0xff` keeps it in 0..255.
+- `press` only counts a *new* press. `pulse` counts a press without holding anything — used for a swipe or a sling release, which are instant.
+- Every method returns `true` only when something changed. The caller sends a packet only then.
+
+<Check
+  q="`press(0)` is called twice with no release in between. What happens?"
+  options={["`presses[0]` goes up by 2", "The first call sets bit 0 and counts 1; the second returns false and changes nothing", "The second call releases the button", "Both calls return true"]}
+  answer={1}
+  explain="A held button isn't a new press. Only `release` and then another `press` counts again."
+/>
+</Step>
+
+<Step title="Shaping the stick">
+The stick goes through a private method (note the `#`):
+
+```js
+#shape(x, y, px, py) {
+  const len = Math.hypot(x, y);
+  if (len < DEADZONE) [x, y] = [0, 0];               // DEADZONE = 0.2: a resting thumb is "centre"
+  else if (len > 1) [x, y] = [x / len, y / len];     // clamp to the unit circle
+  const changed = Math.abs(x - px) > 0.02 || Math.abs(y - py) > 0.02 || (x === 0) !== (px === 0) || (y === 0) !== (py === 0);
+  return [x, y, changed];
+}
+```
+
+- Inside the **deadzone** (length under 0.2) the stick reads exactly centre — a resting thumb doesn't drift.
+- Beyond length 1 it's clamped to the unit circle, so diagonals aren't faster.
+- The `changed` rule ignores jitter under 0.02 but **always** reports a move to or from exactly zero, so "thumb lifted" is never lost in the noise.
+
+<Check
+  q="`setStick(3, 4)` is called. What is the shaped stick?"
+  options={["(3, 4)", "(0.6, 0.8)", "(1, 1)", "(0, 0)"]}
+  answer={1}
+  explain="Length 5 is clamped to 1: (3/5, 4/5) = (0.6, 0.8)."
+/>
+</Step>
+
+<Step title="Why counters survive a rebuild">
+The pad is destroyed and rebuilt often: pause and resume, a new layout, a new turn. A fresh `PadState` would start its counters at 0 — but the host and the SDK still remember, say, 57. The next packet would show 57 → 0, which as a wrapping difference is `(0 - 57) & 0xff = 199` presses. The SDK's `InputTracker` treats a jump over 128 as a reset and reports 0 — but a *smaller* jump would be read as phantom presses. So app.js carries them:
+
+```js
+function hidePad() {
+  if (pad) carry = pad.snapshot().presses;
+  pad?.destroy();
+  // …
+}
+// and showPad passes them on:
+pad = mountPad(ui.padRoot, layout, onChange, { vibrate: () => vibrateOn, presses: carry });
+```
+
+`showPad` also skips the rebuild entirely when only the banner or dimming changed: `controlsKey(layout)` builds a key from just the fields that change the controls, so a "Your turn" banner keeps held buttons held.
+
+<Callout kind="decision" title="D8 · Press counters">
+`press`/`pulse` step a counter, carried across rebuilds with `carry`. [Why counters beat "pressed" flags](/learn/decisions#d8-press-counters-so-a-tap-is-never-lost).
+</Callout>
+
+<Check
+  q="The SDK last read counter 57. A rebuilt pad (without `carry`) sends 0. How many presses does the wrapping difference suggest?"
+  options={["0", "57", "199", "256"]}
+  answer={2}
+  explain="(0 − 57) & 0xff = 199. Over 128, so `InputTracker` treats it as a reset and reports 0 — losing any real press in that packet. A smaller jump would invent phantom presses."
+/>
+</Step>
+
+<Step title="Touch input with Pointer Events">
+`mountPad(root, layout, onChange, opts)` builds the DOM for a layout and wires input with [Pointer Events](https://developer.mozilla.org/en-US/docs/Web/API/Pointer_events), which unify mouse, pen and touch and give **every finger its own `pointerId`** — that's what makes multi-touch work (thumb on the d-pad, other thumb on Jump).
+
+```js
+b.addEventListener("pointerdown", (ev) => {
+  ev.preventDefault();
+  b.setPointerCapture(ev.pointerId);   // this finger's events keep coming to this button
+  activePointers.add(ev.pointerId);
+  if (state.press(i)) { b.classList.add("pressed"); vibrate(); emit(); }
+});
+const up = (ev) => {
+  if (!activePointers.delete(ev.pointerId)) return;
+  if (state.release(i)) { b.classList.remove("pressed"); emit(); }
+};
+b.addEventListener("pointerup", up);
+b.addEventListener("pointercancel", up);   // the OS took the touch away (notification, gesture)
+```
+
+`emit()` calls `onChange(state.snapshot())`, and app.js sends a packet **immediately** — no waiting for the next frame. Sending from the event handler is one of the latency rules from the research.
+
+There's also a keyboard fallback (WASD/arrows, Space/J/K/L/I) to test the controller in a laptop browser.
+
+<Check
+  q="Why does the button listen for `pointercancel` as well as `pointerup`?"
+  options={["To support mice", "The OS can take a touch away (a notification, a gesture); without it the button would stay held", "To count double taps", "Pointer Events require both"]}
+  answer={1}
+  explain="A cancelled touch never sends `pointerup`. Handling `pointercancel` the same way prevents a stuck button."
+/>
+</Step>
+
+<Step title="The stick kinds">
+`layout.stick` picks one of:
+
+| Kind | How it reads | Notes |
+|---|---|---|
+| `"dpad"` (default) | One touch area; the direction follows the finger as it slides | A tap shorter than 50 ms is "latched" until a packet has carried it (`DPAD_TAP_MIN_MS`), because the d-pad has no counter |
+| `"joystick"` | Floating: the base jumps to where the thumb lands | `joystickReach` sets full tilt at 28% of the shorter side, 50–120 px |
+| `"sling"` | Drag to aim, let go to fire | Release = `pulse(0)`; the aim stays 100 ms so the release packet carries it |
+| `"swipe"` | Buttons named `up`/`down`/`left`/`right` are hidden; each swipe pulses one | `SwipeDetector`: ≥ 40 px within 300 ms |
+| `"none"` | No stick; buttons fill the phone | `arrange: "split"` with 2 buttons puts one at each edge (steering) |
+| twin (`layout: "twin"`) | A joystick under each thumb | `setStick2`; makes the phone send the 12-byte type 3 packet |
+
+Why are swipes hidden presses and not stick pulses? When idle the phone sends only every 250 ms, so a short stick movement could fall entirely between two packets. A counter step is carried by every later packet, so it can't be lost.
+
+<Check
+  q="Why does the swipe layout pulse a hidden button instead of flicking the stick?"
+  options={["Buttons are cheaper to draw", "A brief stick move could start and end between two idle packets and never be seen; a counter step can't be lost", "Sticks can't point diagonally", "The host ignores sticks in swipe games"]}
+  answer={1}
+  explain="Counters carry every press in every later packet, no matter how short the gesture was."
+/>
+</Step>
+
+<Step title="The send loop: two speeds">
+```js
+const FAST_SEND_MS = 16;   // ~60 Hz while a control is held, and briefly after any change
+const IDLE_SEND_MS = 250;  // keepalive so a lost "release" packet is corrected quickly
+const AFTER_CHANGE_MS = 200;
+
+function sendState(snapshot) {
+  if (!conn) return;
+  seq = (seq + 1) & 0xffff;
+  conn.sendPacket(encodeInput({ seq, ...snapshot }));
+  lastSentAt = performance.now();
+}
+
+setInterval(() => {
+  if (!pad) return;
+  const now = performance.now();
+  const fast = pad.active() || now - lastChangeAt < AFTER_CHANGE_MS;
+  if (now - lastSentAt >= (fast ? FAST_SEND_MS : IDLE_SEND_MS) - 1) sendState(pad.snapshot());
+}, FAST_SEND_MS);
+```
+
+A phone sends **immediately** on every change, **every 16 ms** while anything is touched (and for 200 ms after the last change), and **every 250 ms** otherwise. Why repeat the same state? The channel is unreliable: if "Jump released" is lost, the next repeat fixes it within 16 ms (or 250 ms idle). Try it — tap between game ticks, drop packets, and watch the counters do their job:
+
+<PressCounters />
+
+`seq` is 16 bits and wraps with `& 0xffff` — about 18 minutes at 60 packets a second, fine because only "newer than the last" over short gaps matters. When the phone leaves the pad (pause, lobby), `hidePad()` destroys it and the loop stops (`if (!pad) return`); otherwise the keepalive would keep "held" buttons alive during a pause.
+
+<Check
+  type="multi"
+  q="When does the phone send an input packet? (Pick all that apply.)"
+  options={["Immediately on any change", "Every 16 ms while a control is active, and for 200 ms after the last change", "Every 250 ms otherwise, as a keepalive", "Only when the game asks for input"]}
+  answer={[0, 1, 2]}
+  explain="The phone pushes; the game never asks. Repeats make a lost packet cost at most one interval."
+/>
+</Step>
+
+<Step title="The rest, briefly">
+- **fullscreen.js** — Android: request fullscreen, then lock to landscape. iPhone Safari has neither API, so it shows a one-time tip to "Add to Home Screen", which opens the page as a fullscreen app using [manifest.webmanifest](gh:web/controller/manifest.webmanifest) (`"display": "fullscreen", "orientation": "landscape"`). It also takes a **wake lock** so the screen doesn't sleep, and retakes it after `visibilitychange`. All best-effort, in `try`/`catch`: a missing API must never break joining.
+- **phone-screen.js** — Gravel Rush draws a driver's view on each phone. When the layout carries a `screenId`, the controller imports `/phone-games/<game>/phone/index.js` and feeds it `screen-frame` messages. `acceptFrame` drops frames older than the last one (`tick > lastTick`). The host only sends these frames to phones on the same network (Module 08).
+- **The status pill** shows `WebRTC`, `WebRTC relay` or `WebSocket` plus the ping, and turns amber above 80 ms (`ui.status.classList.toggle("slow", rtt > 80)`).
+
+<Callout kind="decision" title="D1 · Local-first has a cost">
+Wake lock needs a secure context, so on the plain-HTTP LAN page it usually isn't available. [The trade-off](/learn/decisions#d1-local-first-the-laptop-is-the-server).
+</Callout>
+
+<Check
+  q="Why does the wake lock usually fail on the LAN page?"
+  options={["Phones block it at parties", "It needs a secure context (HTTPS), and the LAN page is plain HTTP", "The host refuses it", "It only works in landscape"]}
+  answer={1}
+  explain="The online address is HTTPS, so wake lock works there. On the LAN it's a best-effort extra."
+/>
+</Step>
+
+<Step title="Try it: watch and decode packets">
+<Task id="watch-packets" title="Watch the packets">
+With `npm run dev` running, open the **Test phone** URL in a second browser window. Press F12 › Network › WS, click the `/ws` connection, open **Messages**. Join, then start Coin Clash from the host screen. You'll see JSON (`hello`, `welcome`, `lobby`) and maybe few binary frames — a laptop browser on loopback usually gets WebRTC too. If the status pill says `WebRTC`, input goes over the data channel. To force the WebSocket path, reload and type `RTCPeerConnection = undefined` in that tab's console *before* pressing Join. Now hold a key and watch binary frames arrive every ~16 ms. Release, and watch them slow to every 250 ms.
+</Task>
+
+<Task id="decode-by-hand" title="Decode one by hand">
+Copy one binary frame's bytes from DevTools. Using the layout from Module 04 (`[type][u16 seq][buttons][x][y][press0..3]`), write down seq, buttons, x, y and the counters. Press Jump once and check which counter went up by one.
+</Task>
+</Step>
+
+<Step title="Try it: test it and break it">
+<Task id="pad-state-test" title="Write a PadState test">
+Create `tests/js/my-pad.test.mjs` in the app repo:
+
+```js
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PadState } from "/controller/pad.js";
+
+test("a press counts once, a release doesn't count, counters wrap at 256", () => {
+  const p = new PadState({ presses: [255, 0, 0, 0] });
+  assert.equal(p.press(0), true);
+  assert.equal(p.press(0), false, "already held: no new press");
+  assert.deepEqual(p.snapshot().presses, [0, 0, 0, 0], "255 + 1 wraps to 0");
+  assert.equal(p.snapshot().buttons, 0b0001);
+  assert.equal(p.release(0), true);
+  assert.equal(p.snapshot().buttons, 0);
+  assert.equal(p.pulse(1), true);
+  assert.deepEqual(p.snapshot().presses, [0, 1, 0, 0], "a pulse counts without holding");
+  assert.equal(p.snapshot().buttons, 0);
+});
+
+test("the stick has a deadzone and is clamped to the unit circle", () => {
+  const p = new PadState();
+  assert.equal(p.setStick(0.1, 0.1), false, "inside the 0.2 deadzone: still centre, no change");
+  assert.equal(p.setStick(3, 4), true);
+  const { x, y } = p.snapshot();
+  assert.ok(Math.abs(Math.hypot(x, y) - 1) < 1e-9);
+});
+```
+
+```powershell
+node --import ./tests/js/register.mjs --test tests/js/my-pad.test.mjs
+```
+
+Then run `npm test`. In [tests/js/pad.test.mjs](gh:tests/js/pad.test.mjs), find the test that checks invalid `presses` seeds are ignored. Delete your file when done.
+</Task>
+
+<Task id="break-carry" title="Break it on purpose">
+In `app.js`, temporarily change `hidePad()` so it does **not** save `carry`. Play Coin Clash, pause and resume a few times while tapping Jump. Can you make the game see extra jumps? Explain it with the 128 rule in the SDK's `InputTracker`. Undo the change.
+</Task>
+
+<Task id="kick-yourself" title="Kick yourself">
+Join from the test phone, then kick that player from the host screen (hold × on its chip). What does the phone show, and which `ws.onclose` branch ran? Why doesn't it reconnect?
+</Task>
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "Why is the room key in the URL fragment (`#k=…`)?", options: ["Fragments are compressed", "Browsers never send the fragment to the server, so the key stays out of request lines and logs", "Query strings break QR codes", "So the host can't read it"], answer: 1, explain: "The page's JavaScript still reads it from `location.hash`." },
+    { q: "What does the phone save in `sessionStorage` after `welcome`?", type: "multi", options: ["`playerId`", "`key`", "`code`", "the controller layout"], answer: [0, 1, 2], explain: "`{ playerId, key, code }`. On a reload the old `playerId` goes in `hello` and the seat comes back within the 60 s hold, without the key. Layouts come fresh from the host." },
+    { q: "Why must `replaced` be one of the close reasons that stop reconnecting?", options: ["It's an error the user must fix", "The same player is connected from another tab; if this one reconnected, the two would keep replacing each other forever", "Replaced phones are banned", "It isn't one"], answer: 1, explain: "`kicked`, `replaced`, `bad-key`, `full` and `slow-down` all close for good." },
+    { q: "Why is RTT computed from a timestamp the phone put in the ping?", options: ["The laptop has no clock", "The host echoes it unchanged, so the phone subtracts two readings of its own clock; phone and laptop clocks are never in sync", "It's more accurate than NTP", "Pings are encrypted"], answer: 1, explain: "No clock synchronisation needed — only one clock is ever read." },
+    { q: "Starting from a fresh pad: `press(0)`, `press(0)`, `release(0)`, `press(0)`. What is `presses[0]`?", type: "input", answer: ["2"], placeholder: "a number", explain: "The second `press` is ignored (already held). Release, then press again: 2 counted presses." },
+    { q: "What would go wrong if app.js didn't carry press counters into a rebuilt pad?", options: ["Nothing", "The counters would appear to jump back, so the SDK could read phantom presses (or, over 128, a reset that loses a real one)", "The pad would draw twice", "The phone would disconnect"], answer: 1, explain: "The host and SDK remember the old values; the new pad must continue from them." },
+    { q: "Put the three send speeds from most to least frequent.", type: "order", items: ["Immediately on a change", "Every 16 ms while active (and 200 ms after a change)", "Every 250 ms when idle"], explain: "Event-driven first, then 60 Hz while active, then a 4 Hz keepalive." },
+    { q: "What's the bug in this send loop?", code: "setInterval(() => {\n  if (!pad) return;\n  if (pad.changed()) sendState(pad.snapshot());\n}, 16);", options: ["It sends too often", "It only sends on change, so a lost \"released\" packet is never corrected and a button stays stuck down", "`setInterval` can't run at 16 ms", "It should use `requestAnimationFrame`"], answer: 1, explain: "On an unreliable channel the whole state must be repeated — every 16 ms while active, every 250 ms idle." },
+  ]}
+/>
+</Step>

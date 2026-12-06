@@ -1,0 +1,379 @@
+export const meta = { title: "The desktop app and releases", description: "The thin Tauri layer that turns the host core into an installable Windows app that fixes its own firewall problem and updates itself.", module: 13, hours: 4, order: 13 };
+
+<Step title="From npm run dev to a double-click">
+Until now you ran the host headless with `npm run dev` and opened the host screen in a browser. Real users double-click **HotTake.exe**. What has to exist between "a Rust library" and "an app my friend installs"?
+
+[Tauri](https://v2.tauri.app/) builds desktop apps from a **Rust process** plus the operating system's own **WebView** — the browser engine as a component: WebView2 on Windows (Chromium/Edge), WKWebView on macOS, WebKitGTK on Linux. Because the browser engine is not bundled, the installer stays small: HotTake's NSIS installer is about **11 MiB**.
+
+<Callout kind="decision" title="D5 · Tauri for the desktop app">
+A small installer, and the host core is already Rust, so it links straight in. [Read the decision](/learn/decisions#d5-tauri-for-the-desktop-app).
+</Callout>
+
+<Check
+  q="Why is HotTake's installer small compared with an app that bundles Chromium?"
+  options={["It downloads the games on first launch", "Tauri uses the system's WebView2 instead of shipping its own browser engine", "It is compressed with a special codec", "Games are streamed from a server"]}
+  answer={1}
+  explain="Only HotTake's own code and assets ship; the browser engine is already part of Windows 11."
+/>
+</Step>
+
+<Step title="The window is just the host screen">
+Most Tauri apps ship their front end inside the app and call Rust through Tauri's IPC ("commands"). HotTake does something simpler. The host core already serves the host screen over HTTP on `127.0.0.1:47801`, so the app:
+
+1. starts the host core in-process,
+2. opens a window whose URL is `http://127.0.0.1:47801/host/`.
+
+The page in the window is exactly the page you opened in a browser during development. The app's [capabilities file](gh:apps/desktop/src-tauri/capabilities/default.json) grants page scripts **no IPC permissions at all**:
+
+```json
+{
+  "identifier": "default",
+  "description": "No IPC for page scripts: the Developer tab's folder picker is opened from Rust (the host's on_pick_folder hook), not through the dialog plugin's JS API.",
+  "windows": ["main"],
+  "permissions": []
+}
+```
+
+So even if a malicious game escaped its iframe into the shell page, it would find no native API to call.
+
+<Callout kind="decision" title="D13 · The shell talks to Rust over a loopback WebSocket">
+The same code runs in the app window and in a laptop browser. [Read the decision](/learn/decisions#d13-the-shell-talks-to-rust-over-a-loopback-websocket-not-tauri-ipc).
+</Callout>
+
+<Check
+  q="A game escapes its iframe and runs code in the host screen page inside the app. What native Tauri APIs can it call?"
+  options={["All of them", "Only the dialog plugin", "None: the capabilities file grants page scripts no permissions", "Only the updater"]}
+  answer={2}
+  explain={'`"permissions": []`. Native actions are triggered from Rust, through hooks, after the host checks the request.'}
+/>
+</Step>
+
+<Step title="main.rs: start-up">
+[apps/desktop/src-tauri/src/main.rs](gh:apps/desktop/src-tauri/src/main.rs) is 78 lines.
+
+```rust
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+```
+
+In release builds, make this a GUI program: no black console window behind HotTake. Debug builds keep the console so you can read the logs.
+
+```rust
+mod firewall;
+mod update;
+
+fn main() {
+    host_core::init_logging();
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|app| {
+```
+
+Two Tauri plugins: native dialogs (message boxes, the folder picker) and the updater. Everything else happens in `setup`, which runs once when the app starts.
+
+<Check
+  q="Why does `npm run app:dev` show a console window but the installed app doesn't?"
+  options={["The installer hides it", "`windows_subsystem = \"windows\"` is applied only when `debug_assertions` is off, i.e. in release builds", "WebView2 closes it", "The console is a setting in Options"]}
+  answer={1}
+  explain="`cfg_attr(not(debug_assertions), …)` makes release builds GUI programs; debug builds stay console programs so logs are visible."
+/>
+</Step>
+
+<Step title="The hook pattern">
+```rust
+            let handle = app.handle().clone();
+            // …
+            let config = host_core::Config {
+                on_fullscreen: Some(std::sync::Arc::new(move |on| {
+                    if let Some(w) = handle.get_webview_window("main") {
+                        let _ = w.set_fullscreen(on);
+                    }
+                })),
+                on_pick_folder: Some(std::sync::Arc::new(move |reply| { /* native folder dialog, then reply(path) */ })),
+                app_version: Some(app.package_info().version.to_string()),
+                on_check_update: Some(std::sync::Arc::new(move |reply| update::check_now(&update_handle, reply))),
+                ..Default::default()
+            };
+```
+
+`host-core` needs a few things only the desktop app can do: fullscreen the window, open a folder picker, check for updates. It could depend on Tauri, but then the headless `hottake-server` and every integration test would pull in a GUI framework, and tests couldn't run without a display.
+
+Instead, [lib.rs](gh:crates/host-core/src/lib.rs) `Config` has optional **hooks**: closures typed `Arc<dyn Fn(...) + Send + Sync>` (`FullscreenHook`, `PickFolderHook`, `CheckUpdateHook` in [hub.rs](gh:crates/host-core/src/hub.rs)). The app passes closures that call Tauri; tests pass closures that record what was asked (`fullscreen_requests_call_the_window_hook` in [integration.rs](gh:crates/host-core/tests/integration.rs)); the headless server passes `None`. With `None`, the host answers sensibly: `pick_folder` replies `None`, `check_update` replies `Unsupported`. This is **dependency inversion**: the core defines the interface, the outer layer plugs in.
+
+Slow operations get a `reply` callback, called later from whatever thread the dialog finishes on; the hub turns it into a `ShellOut::FolderPicked` message for the shell.
+
+<Check
+  q="Why does `host-core` take closures in `Config` instead of calling Tauri itself?"
+  options={["Tauri is too slow", "So the core builds and tests headless: tests and the dev server pass `None` or test closures, and only the app plugs in Tauri", "Closures use less memory", "Tauri can't be used from Rust libraries"]}
+  answer={1}
+  explain="The core stays free of any GUI dependency; the desktop app injects the platform-specific behaviour."
+/>
+</Step>
+
+<Step title="When the host can't start">
+```rust
+            let window = match tauri::async_runtime::block_on(host_core::start(config)) {
+                Ok(running) => {
+                    lan_port = Some(running.http_addr.port());
+                    let url: url::Url = running.shell_url.parse()?;
+                    app.manage(running);   // keep the Hub alive for the app's lifetime
+                    WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+                }
+                Err(err) => {
+                    // Usually: another HotTake (or other app) already uses the port.
+                    let msg = format!("{err:#}");
+                    let encoded: String = url::form_urlencoded::byte_serialize(msg.as_bytes()).collect();
+                    WebviewWindowBuilder::new(app, "main", WebviewUrl::App(format!("index.html?error={encoded}").into()))
+                }
+            };
+```
+
+- `block_on` waits for the async `start` (it only binds ports and spawns tasks, so it returns fast).
+- `app.manage(running)` hands the `Running` struct to Tauri's state, so it lives as long as the app.
+- If `start` fails — usually because port 47801 is taken by another HotTake — the window loads the one bundled page, [apps/desktop/dist/index.html](gh:apps/desktop/dist/index.html), which reads `?error=` and shows "HotTake couldn't start" with the reason. The message came from `start`'s `.with_context(|| format!("could not open port {} (is HotTake already running?)", …))`.
+
+<Task id="port-taken" title="Take the port on purpose">
+With `npm run dev` running in one terminal, start the app in another:
+
+```powershell
+npm run app:dev
+```
+
+Which page appears? Trace it: `TcpListener::bind` fails → `with_context` → `Err` in `main.rs` → `WebviewUrl::App("index.html?error=…")`.
+</Task>
+
+<Check
+  type="order"
+  q="Port 47801 is taken. Put the failure path in order."
+  items={["`TcpListener::bind` fails in `host_core::start`", "`with_context` adds “could not open port 47801 (is HotTake already running?)”", "`main.rs` matches `Err(err)` and URL-encodes the message", "The window loads the bundled `index.html?error=…`"]}
+  explain="The error text travels from `lib.rs` through `anyhow` context into the URL of the bundled error page."
+/>
+</Step>
+
+<Step title="Window flags">
+```rust
+            window
+                .title("HotTake")
+                .inner_size(1280.0, 760.0)
+                .min_inner_size(960.0, 560.0)
+                .maximized(true) // leaving fullscreen lands on a maximized window, not 1280x760
+                .fullscreen(true)
+                .disable_drag_drop_handler()   // let the page receive dropped game zips
+                .build()?;
+            update::check_in_background(app.handle());
+            if let Some(port) = lan_port {
+                firewall::check_in_background(app.handle(), port);
+            }
+```
+
+`tauri.conf.json` has `"windows": []`: the window is created in code, because its URL is only known after the host starts. `disable_drag_drop_handler()` matters for Developer mode: Tauri's own file-drop handler would swallow the HTML5 drop of a game zip.
+
+<Check
+  q="Why is the window created in code instead of listed in `tauri.conf.json`?"
+  options={["Tauri doesn't support config windows", "Its URL (or the error page) is only known after `host_core::start` returns", "To make it fullscreen", "So it can be hidden"]}
+  answer={1}
+  explain="On success the URL is the shell URL the host reports; on failure it's the bundled error page. Both are decided at run time."
+/>
+</Step>
+
+<Step title="The firewall trap">
+From the header of [firewall.rs](gh:apps/desktop/src-tauri/src/firewall.rs): the first time a program at a new path listens on the network, Windows asks "Allow access?". That prompt **opens behind HotTake's fullscreen window**. If the user never sees it, or clicks Cancel, Windows adds **Block** rules.
+
+From then on phones can't reach the host — while the laptop itself still can, because local traffic skips the firewall. Everything looks fine on the laptop and "the app is broken" on every phone.
+
+<Check
+  q="Why can phones fail to connect while the laptop itself can still open the join link?"
+  options={["The phones use the wrong Wi-Fi password", "Windows Firewall Block rules stop inbound LAN connections, but the laptop's traffic to itself isn't filtered", "The QR code is wrong", "WebView2 blocks phones"]}
+  answer={1}
+  explain="A cancelled or unseen prompt creates Block rules for HotTake's exe. Loopback traffic never meets those rules, which makes the bug invisible from the laptop."
+/>
+</Step>
+
+<Step title="Fixing the firewall, safely">
+The fix has three parts, a pattern worth copying:
+
+1. **Pure decision logic**, unit-tested without Windows:
+   ```rust
+   pub fn decide(rules: &[Rule], profiles: Profiles, exe: &str, port: u16) -> Verdict {
+       if !profiles.enabled { return Verdict::Allowed; }
+       if profiles.block_all { return Verdict::Blocked; }
+       // rules for this exe, inbound, TCP, on an active profile, covering the port…
+       if matching.iter().any(|r| !r.allow) { Verdict::Blocked }          // Block beats Allow, as in Windows
+       else if matching.iter().any(|r| r.allow) || profiles.default_allow { Verdict::Allowed }
+       else { Verdict::NoRule }
+   }
+   ```
+   Helpers: `ports_match` (`*`, `80,443`, `47000-48000`) and `normalize` (Windows compares paths case-insensitively, with environment variables expanded).
+2. **Reading the real rules** through the Windows Firewall COM API (`INetFwPolicy2`), only in the Windows module. `check_in_background` waits 3 s (`SETTLE`), reads, decides, and if not `Allowed` calls `offer_fix`.
+3. **Fixing it with consent.** A native dialog explains "Phones can't connect" and offers Allow, which runs `netsh` as administrator through `ShellExecuteExW` with the `runas` verb (the UAC prompt):
+   ```rust
+   "/c netsh advfirewall firewall delete rule name=all dir=in program=\"{exe}\" & \
+    netsh advfirewall firewall add rule name=\"HotTake\" dir=in action=allow program=\"{exe}\" enable=yes profile=any"
+   ```
+   `&` (not `&&`) so the `add` runs even when there was nothing to delete. The code refuses an exe path containing `"` before building the command line, so the path can't break out of its quotes.
+
+<Task id="firewall-case" title="Work a firewall case">
+Read the tests at the bottom of `firewall.rs`. On paper: an Allow rule for the exe on the Private profile, a Block rule on the Public profile, and the laptop is on a Public network. What does `decide` return?
+</Task>
+
+<Check
+  type="multi"
+  q="Which choices in the firewall fix are about safety? (Pick all that apply.)"
+  options={["Refusing an exe path that contains `\"`", "Asking the user before running anything as administrator", "Using `&` instead of `&&`", "Keeping `decide` pure"]}
+  answer={[0, 1]}
+  explain="The quote check stops command-line injection and the dialog + UAC prompt keep the user in control. `&` is about correctness (add even if nothing was deleted); a pure `decide` is about testability."
+/>
+</Step>
+
+<Step title="Auto-update: the flow">
+[update.rs](gh:apps/desktop/src-tauri/src/update.rs) uses the [Tauri updater plugin](https://v2.tauri.app/plugin/updater/):
+
+1. On launch (`check_in_background`) and from Options › About › **Check for updates** (`check_now`), the app downloads a small JSON **feed**. Its URL is in [tauri.conf.json](gh:apps/desktop/src-tauri/tauri.conf.json) under `plugins.updater.endpoints`: `latest.json` in a public Supabase Storage bucket.
+2. If the feed lists a newer version, a native dialog shows the release notes: **Update now** / **Later**.
+3. **Update now** downloads the installer, checks its **signature**, runs it (Windows `installMode: passive`), and HotTake reopens.
+
+The feed, written by the website's [upload-release.mjs](https://github.com/PranshuBasak/hottake-website/blob/main/scripts/upload-release.mjs), looks like:
+
+```json
+{
+  "version": "0.3.0",
+  "notes": "What's new",
+  "pub_date": "2026-11-22T10:00:00.000Z",
+  "platforms": {
+    "windows-x86_64": { "signature": "<contents of the .sig file>", "url": "https://…/HotTake_0.3.0_x64-setup.exe" }
+  }
+}
+```
+
+<Check
+  type="order"
+  q="Put an update in order."
+  items={["The app downloads `latest.json`", "It sees a newer version and shows the notes", "The user presses Update now", "The installer is downloaded and its signature checked", "The installer runs and HotTake reopens"]}
+  explain="Nothing is installed until the signature verifies against the public key built into the app."
+/>
+</Step>
+
+<Step title="Why the signature matters">
+Anyone who could change the feed (or the storage bucket) could otherwise make every installed HotTake download and run their program. Tauri signs the installer with a **minisign** private key at build time; the matching **public key** is baked into the app (`plugins.updater.pubkey`). The updater refuses any installer whose signature doesn't verify.
+
+The private key lives outside the repo (`%USERPROFILE%\.tauri\hottake-updater.key`). The README's warning: back it up — without it, no installed copy can ever be updated again.
+
+Details worth noticing in `update.rs`:
+
+- `feed()` returns `None` in **debug builds** unless `HOTTAKE_UPDATE_URL` points at a test feed, so `npm run app:dev` never tries to replace itself.
+- `static BUSY: AtomicBool` stops two "Update available" dialogs stacking (launch check + button press). `BUSY.swap(true, …)` sets it and returns the old value in one atomic step.
+- The page never talks to the updater directly: it sends `checkUpdate` over the host WebSocket, Rust calls the hook, and the result comes back as `ShellOut::UpdateChecked`.
+
+<Check
+  q="An attacker gets write access to the Supabase bucket and uploads their own installer. What stops it?"
+  options={["Supabase scans uploads", "The installer has no valid minisign signature from the private key, so the app refuses it", "Windows SmartScreen", "Nothing"]}
+  answer={1}
+  explain="The public key in `tauri.conf.json` only accepts installers signed by the developer's private key, which never leaves the developer's machine."
+/>
+</Step>
+
+<Step title="Making a release">
+[scripts/release.mjs](gh:scripts/release.mjs):
+
+```powershell
+npm run release -- 0.4.0 "What's new" --no-upload
+```
+
+1. Writes the version into `tauri.conf.json` (what the updater compares) and the Cargo workspace.
+2. Runs `tauri build` with `TAURI_SIGNING_PRIVATE_KEY` set from the key file. Tauri compiles the Rust in release mode, builds the NSIS installer (`bundle.targets: ["nsis"]`, `installMode: currentUser`, so no admin rights are needed) and, because `createUpdaterArtifacts` is on, writes the `.sig` next to it.
+3. Copies the installer, `.sig` and `hottake.exe` to `release/` (outside `target/`, which gets cleaned).
+4. Without `--no-upload`, runs the site's upload script: Supabase Storage, a `releases` table row, and the new `latest.json`. It refuses a version that isn't newer than the feed's unless you pass `--force`.
+
+<Task id="feed-format" title="Find the signature">
+Build a release without uploading (needs the signing key; otherwise just read the script) and open the `.sig` file next to the installer. Which field of `latest.json` does it fill?
+</Task>
+
+<Check
+  q="Why does the installer use `installMode: currentUser`?"
+  options={["It's faster", "So installing and updating need no administrator rights", "To support multiple users", "Because NSIS requires it"]}
+  answer={1}
+  explain="A per-user install goes into the user's own folders, so neither the first install nor updates trigger a UAC prompt."
+/>
+</Step>
+
+<Step title="Debug vs release, and SmartScreen">
+**Debug vs release assets.** The host serves `web/` and `games/` through `rust-embed` (`#[derive(RustEmbed)] #[folder = "../../web/"] struct WebAssets;` in [http.rs](gh:crates/host-core/src/http.rs)). In a debug build rust-embed reads the files from disk at request time, so you edit and reload. In a release build the files are compiled **into the executable**: `hottake.exe` is about 37 MiB and needs nothing else. That is also why ported games commit their built output to `games/<id>/` (Module 15): a release build must not need the network or a Node build step.
+
+**SmartScreen.** The installer is not Authenticode-signed (a paid code-signing certificate), so a first install from the website shows Windows SmartScreen's "unrecognised app" warning. Updates installed from inside the app don't, because the updater runs them directly. The minisign signature is a different thing: it proves an update came from the HotTake developer **to the app**, not to Windows.
+
+<Check
+  q="What is the difference between the updater's signature and the SmartScreen warning?"
+  options={["They are the same signature", "Minisign proves to the app that an update is genuine; SmartScreen looks for an Authenticode certificate when Windows runs a downloaded installer", "SmartScreen checks minisign", "Minisign is only for macOS"]}
+  answer={1}
+  explain="Two separate trust systems. HotTake has the first (free) and not the second (paid), so only the very first install from the website warns."
+/>
+</Step>
+
+<Step title="Build settings in Cargo.toml">
+[Cargo.toml](gh:Cargo.toml):
+
+```toml
+[profile.release]
+codegen-units = 4
+lto = "thin"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[patch.crates-io]
+webrtc-sctp = { path = "vendor/webrtc-sctp" }
+```
+
+- **Release:** thin link-time optimisation (LTO) lets the compiler optimise across crates at link time for a smaller, faster exe, without the very long build of full LTO.
+- **Dev:** full debug info for every dependency made `target/debug` about 20 GB. Line tables for HotTake's own crates only (enough for panic backtraces) and none for dependencies cut it to a few GB and link faster. This also serves the 10 GB disk budget (`npm run disk`, Module 16).
+- **`[patch.crates-io]`** swaps in the fixed SCTP crate.
+
+<Callout kind="decision" title="D17 · Patch a dependency instead of waiting">
+One function fixed in a vendored copy of `webrtc-sctp`. [Read the decision](/learn/decisions#d17-patch-a-dependency-instead-of-waiting).
+</Callout>
+
+<Check
+  q="Why keep debug info only as line tables, and only for HotTake's own crates?"
+  options={["It makes release builds faster", "Full debug info for every dependency made `target/debug` about 20 GB; line tables are enough for panic backtraces", "Debuggers can't read full debug info", "Cargo requires it for workspaces"]}
+  answer={1}
+  explain="A few GB instead of ~20 GB, faster links, and you still get file and line numbers when something panics."
+/>
+</Step>
+
+<Step title="Design a hook of your own">
+<Task id="open-url-hook" title="An on_open_url hook">
+On paper, design an `on_open_url` hook so the host screen can open the invite link in the user's default browser. Write:
+
+- the type alias (like `FullscreenHook`),
+- the `Config` field,
+- the `ShellIn` variant,
+- the closure `main.rs` would pass.
+
+Then answer: why must the host check the URL before calling the hook?
+</Task>
+
+<Check
+  q="The shell asks Rust to open a URL. Why must the host check it before calling the hook?"
+  options={["URLs are case-sensitive", "Opening an arbitrary URL or `file:` path from a page request could launch programs or files the user never chose; only expected `https` invite links should pass", "The hook is slow", "Browsers can't open long URLs"]}
+  answer={1}
+  explain="The shell page could be influenced by a game or a bug. The native side must only act on requests it has validated — the same reason page scripts get no IPC."
+/>
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "Why is HotTake's installer small compared with an app that bundles Chromium?", options: ["It downloads the engine on first run", "Tauri uses the system's WebView2 instead of bundling a browser engine", "It ships no games", "It's compressed twice"], answer: 1, explain: "Only HotTake's own code and assets ship, about 11 MiB." },
+    { q: "Which URL does the HotTake window load on a normal start?", type: "input", answer: ["http://127.0.0.1:47801/host/", "http://127.0.0.1:47801/host", "127.0.0.1:47801/host/", "127.0.0.1:47801/host"], placeholder: "a URL", explain: "The shell, served by the host core running inside the same process." },
+    { q: "Why does `host-core` take hooks in `Config` instead of depending on Tauri?", options: ["Tauri is not thread-safe", "So the core builds and tests without a GUI; only the desktop app plugs Tauri in", "Hooks are faster than direct calls", "Because Tauri forbids it"], answer: 1, explain: "The headless server and tests pass `None` or recording closures." },
+    { q: "Port 47801 is already taken. What does the user see?", options: ["A blank window", "A crash dialog from Windows", "The bundled `apps/desktop/dist/index.html` saying “HotTake couldn't start”, with the error from `start`", "The website's download page"], answer: 2, explain: "`main.rs` puts the error text into `?error=` on the one bundled page." },
+    { q: "Why can phones fail to connect while the laptop can still open the join link?", options: ["Phones use IPv6", "Windows Firewall Block rules stop inbound LAN connections, but the laptop's own traffic isn't filtered", "The room key expired", "WebRTC is disabled on Windows"], answer: 1, explain: "Usually from an unseen or cancelled “Allow access?” prompt behind the fullscreen window." },
+    { q: "What stops someone with write access to the update feed from installing malware?", options: ["HTTPS", "The installer must carry a valid minisign signature from the private key, checked against the public key in `tauri.conf.json`", "SmartScreen", "Supabase permissions"], answer: 1, explain: "A changed feed can't produce a valid signature without the private key." },
+    { q: "Why don't debug builds update themselves?", options: ["They have no version number", "`feed()` returns `None` in debug builds unless `HOTTAKE_UPDATE_URL` is set", "The updater plugin is release-only", "They can't reach Supabase"], answer: 1, explain: "So a development build never replaces itself with the published version." },
+    { q: "Which statements are true? (Pick all that apply.)", type: "multi", options: ["The minisign signature proves an update came from the HotTake developer", "SmartScreen looks for an Authenticode certificate", "Updates from inside the app trigger SmartScreen", "The first install from the website shows the SmartScreen warning"], answer: [0, 1, 3], explain: "The updater runs installers directly, so in-app updates don't show SmartScreen; only the first download from the web does." },
+  ]}
+/>
+</Step>

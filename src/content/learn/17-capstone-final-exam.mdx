@@ -1,0 +1,191 @@
+export const meta = { title: "Capstone and final exam", description: "Prove it twice: build something that touches every layer, then pass a 30-question exam that asks you to trace, explain and debug the real code.", module: 17, hours: 8, order: 17 };
+
+<Step title="Prove it twice">
+You've read every layer of HotTake. Can you **build** with it, and can you **reason** about it without the course open?
+
+Two parts:
+
+1. **The capstone** (about 6 hours): pick one of three projects — a complete game, a platform feature end to end, or HotTake's architecture rebuilt from scratch in about 300 lines.
+2. **The final exam** (about 1.5 hours): 30 interactive questions. Trace events across files, explain decisions, and find the bug in real code with one line changed. 24/30 is a pass.
+
+Do the capstone first; the exam is easier afterwards. Work on a branch:
+
+```powershell
+git switch -c capstone
+```
+
+<Check
+  q="Which option suits you if you want to practise game design and pure simulations most?"
+  options={["Option A — a complete game", "Option B — emotes, a platform feature", "Option C — rebuild the architecture", "Skip the capstone"]}
+  answer={0}
+  explain="A is the game track. B touches every layer of the platform (protocol, host, shell, phone, tests). C proves you understand the architecture by rebuilding it."
+/>
+</Step>
+
+<Step title="Option A: a complete game">
+Build a **2–8 player game** of your own design as a dev folder, and ship it as a zip.
+
+**Specification**
+
+- A manifest that passes validation; a cover; a tagline under 80 characters that explains the whole game.
+- Split into `sim.js` (pure, seeded RNG, returns events), `render.js` (reads the world, interpolates with `alpha`) and `main.js` (SDK glue). Use `startLoop` and `readPad` or `party.input`.
+- Handles `join`, `leave` and `reconnect` (a reconnecting player keeps their score).
+- Follows the learn-by-playing rules (Module 12): one goal line, a safe warm-up, "+N" pop-ups, a button named for what it does.
+- Ends with `party.end({ scores })` exactly once; if co-op, add a `summary`.
+- At least 6 Node tests for `sim.js`, including a determinism test with a fixed seed.
+
+<Task id="option-a" title="Option A checklist">
+- `node --test sim.test.mjs` passes.
+- Loads as a dev folder with no manifest error; live reload works after an edit.
+- Plays a full round with 2 phones, and with 4 debug-dock bots on `mash`.
+- A phone that reloads mid-round comes back as the same player.
+- Pausing (Esc) freezes the game; resuming loses no time and no presses.
+- Zipped and imported via **Import game (.zip)**; importing again asks to replace.
+- A `README.md` in the folder: rules, controls, how scores work.
+</Task>
+
+<Check
+  q="Your game's reconnecting player must keep their score. Which code is responsible?"
+  options={["The Rust `Room` keeps game scores", "Your `addPlayer`-style function: on `reconnect`, re-activate the existing entry instead of creating a new one", "The SDK restores scores automatically", "The phone resends its score"]}
+  answer={1}
+  explain="The platform keeps the seat and player id; game state like scores belongs to your simulation, which must reuse the entry for that id (like Coin Clash's `addPlayer`)."
+/>
+</Step>
+
+<Step title="Option B: emotes, the specification">
+Add **emotes**: in the lobby and during play, any phone can tap one of four emotes (👏 😂 😱 🔥); the host screen shows it floating above that player's chip in the player strip.
+
+1. **Protocol** ([protocol.rs](gh:crates/host-core/src/protocol.rs)): a new `PhoneIn::Emote { kind: String }` and a new `ShellOut::Emote { player_id: String, kind: String }` (camelCase on the wire: `{"t":"emote","kind":"cheer"}` and `{"t":"emote","playerId":"p…","kind":"cheer"}`). Add a serde test.
+2. **Host checks** ([phone.rs](gh:crates/host-core/src/phone.rs)): accept only `cheer`, `laugh`, `gasp`, `fire`; only after joining; at most 2 per second per phone (reuse `Budget`); anything else counts as invalid. Write the allow-check as a pure function (like `menu_allowed`) with unit tests.
+3. **Shell** ([host-link.js](gh:web/shell/host-link.js), [app.js](gh:web/shell/app.js), [players.js](gh:web/shell/players.js)): a new `onEmote(playerId, kind)` handler; draw the emoji above the chip for 1.5 s; respect the *Reduce motion* option (no float animation, just show it).
+4. **Phone** ([web/controller](gh:web/controller)): an emote row on the lobby screen and a small emote button on the pad that doesn't cover the gamepad; send with `conn.sendJson({ t: "emote", kind })`.
+5. **Tests**: an integration test in [integration.rs](gh:crates/host-core/tests/integration.rs): a phone sends an emote, the shell receives it with the right `playerId`; a third emote within a second is dropped; an unknown kind never reaches the shell. A Node test for any pure helper you add.
+6. **Docs**: one line in the README's *Controllers* section.
+
+<Check
+  q="Where should the “only cheer, laugh, gasp, fire” rule live so it can be unit-tested?"
+  options={["In the phone's JavaScript only", "In a pure Rust function like `menu_allowed`, called from `handle_phone`", "In the shell's CSS", "In the integration test"]}
+  answer={1}
+  explain="The host must enforce it (phones can't be trusted), and a pure function makes it testable without sockets."
+/>
+</Step>
+
+<Step title="Option B: the checklist">
+<Task id="option-b" title="Option B checklist">
+- `cargo test --workspace` and `npm test` pass.
+- A kicked phone's emotes never reach the shell (think: which existing check gives you that for free?).
+- An emote cannot be forged by a game: games use `party.send`, which goes the other way — explain why in your PR description.
+- Works over WebSocket-only phones (emotes are JSON on the WebSocket, not on the data channel — why?).
+</Task>
+
+<Check
+  type="multi"
+  q="Why do emotes belong on the WebSocket as JSON, not on the WebRTC input channel? (Pick all that apply.)"
+  options={["An emote is an event that must arrive exactly once; the input channel is unreliable", "The input channel only carries fixed binary input and ping packets", "Every phone has the WebSocket, even when WebRTC fails", "WebSockets are faster than WebRTC"]}
+  answer={[0, 1, 2]}
+  explain="Control events need reliable delivery and fit the JSON message enums; the data channel is for repeated state that may be lost. Speed isn't the reason."
+/>
+
+<Check
+  q="Which existing check stops a kicked phone's emotes from reaching the shell?"
+  options={["The room code", "The current-connection check: a kicked connection is no longer current, so its loop ends and nothing it sends is forwarded", "The CSP", "`MAX_INVALID`"]}
+  answer={1}
+  explain="`kick` closes the phone and removes it from `phones`; the session loop sees it's no longer current (`is_current`) and stops."
+/>
+</Step>
+
+<Step title="Option C: rebuild it from scratch">
+In a new folder **outside the repo**, build a minimal HotTake in about 300 lines, with Node and the `ws` package (`npm init -y`, `npm install ws`):
+
+- `server.mjs`: serves `phone.html` and `screen.html`; one WebSocket endpoint; a room with a 4-letter code; up to 4 seats, lowest free first; JSON `hello`/`welcome`; a 60-second reconnect hold by `playerId` (stored by the phone in `sessionStorage`); forwards each phone's **binary** input to the screen with the seat added (`[seat][buttons][x][y][pressCounter]`).
+- `phone.html`: joins with the code, a joystick drawn with Pointer Events, one button with a **wrapping press counter**; sends at 60 Hz while touched, 4 Hz idle.
+- `screen.html`: one dot per seat, moved by a **fixed-timestep loop with interpolation**; a tap makes the dot jump, and no tap is ever lost even if you tap faster than the loop.
+
+<Task id="option-c" title="Option C checklist">
+- Two phones move two dots; reloading a phone keeps its dot.
+- A wrong code is rejected; a fifth phone is told the room is full.
+- Tap faster than 10 times a second: the jump count on screen matches your taps.
+- A short write-up: three things HotTake does that your version doesn't (WebRTC, origins, sandbox…), and what goes wrong without each.
+</Task>
+
+<Check
+  q="In your rebuild, the screen's loop runs at 60 Hz and you tap 15 times a second. Which design guarantees every tap counts?"
+  options={["Sending a JSON message per tap", "A wrapping press counter in every packet, read once per step as a delta", "Sending the button state only when it changes", "A faster loop"]}
+  answer={1}
+  explain="Even if packets are lost or a tap is shorter than a step, the next packet's counter shows how many presses happened."
+/>
+</Step>
+
+<Step title="Grading rubric">
+All options, 100 points:
+
+| Area | Points | What earns full marks |
+|---|---|---|
+| Works | 25 | Every checklist item passes on a real phone |
+| Structure | 20 | Logic in pure functions; I/O thin; follows the repo's file layout and naming |
+| Tests | 20 | Tests describe behaviour in sentence names; cover the edge cases (reconnect, limits, wrap-around) |
+| Robustness | 15 | Every network wait has a timeout; bad input is ignored or counted, never trusted |
+| Security thinking | 10 | You can say what an attacker on the Wi-Fi, a malicious game, and a remote user can and can't do |
+| Write-up | 10 | Short README/PR text: what, why, what you'd do next |
+
+80+ is a pass. Ask someone to play it with you: if they understand it without you explaining, that's worth more than any point here.
+
+<Task id="grade-yourself" title="Grade yourself">
+Score your capstone against the rubric honestly. Fix the weakest area before taking the exam.
+</Task>
+</Step>
+
+<Step title="Final exam">
+30 questions in five sections: **A** architecture (1–8), **B** trace it (9–14), **C** explain the decision (15–20), **D** find the bug (21–28: real HotTake code with one change — say what breaks), **E** design (29–30). No notes for the first pass; then check with the code open. 24/30 is a pass.
+
+<Quiz
+  questions={[
+    { q: "A1 · Which transports connect the parts: phone ↔ host, host ↔ shell, shell ↔ game?", options: ["HTTP polling; IPC; shared memory", "WebSocket `/ws` (+ WebRTC data channel for input); loopback WebSocket `/host/ws`; a MessagePort from a `postMessage` handshake", "WebRTC only; Tauri commands; `window.parent` calls", "Bluetooth; WebSocket; iframe `src` changes"], answer: 1, explain: "JSON control on `/ws` plus unreliable WebRTC for input; JSON + binary input frames on `/host/ws`; a private MessagePort to the sandboxed game." },
+    { q: "A2 · Which part runs game logic, and which decides who may join?", options: ["Rust runs both", "The game iframe in the laptop's browser engine runs game logic; the Rust `Room` (via `Hub::admit_phone`) decides joins", "The phones run game logic; the shell decides joins", "The shell runs both"], answer: 1, explain: "Rust = trust and transport; JavaScript = everything you see." },
+    { q: "A3 · Why does the host core serve the phone page itself instead of using a public website?", options: ["Public websites can't serve JavaScript", "Local-first: no cloud cost or dependency, lowest latency, and sharing an origin lets the WebSocket carry the WebRTC handshake", "Phones block public websites", "To avoid HTTPS"], answer: 1, explain: "Decision D1." },
+    { q: "A4 · Which statements about ports are true? (Pick all that apply.)", type: "multi", options: ["TCP 47801 serves the phone site and sockets and is visible on the LAN", "`/host/*` on 47801 is loopback-only", "TCP 47802 (games) is loopback-only", "UDP 47810–47899 carries WebRTC", "Phones load games from 47802"], answer: [0, 1, 2, 3], explain: "Phones never load games; they only get controller layouts. The shell frames games from 47802." },
+    { q: "A5 · Why does input use an unreliable, unordered data channel while `hello` and `lobby` use the WebSocket?", options: ["WebSockets can't send binary", "Input is a state resent every 16 ms, so a lost packet is soon replaced and retransmitting would stall newer data; control messages must arrive, in order, exactly once", "WebRTC is encrypted and WebSockets aren't", "To save bandwidth"], answer: 1, explain: "Head-of-line blocking hurts state streams; reliability is essential for events." },
+    { q: "A6 · Who is the leader (VIP)?", options: ["The first player ever to join, forever", "The connected phone player (not a local player) in the lowest seat", "Whoever has the highest score", "The laptop's keyboard player"], answer: 1, explain: "`Room::vip` picks the lowest-seat connected phone, so leadership moves when that phone leaves." },
+    { q: "A7 · The game iframe has `sandbox=\"allow-scripts allow-same-origin\"` on its own port. What does that mean? (Pick all that apply.)", type: "multi", options: ["Scripts run inside the game", "`allow-same-origin` only grants the game its own origin, not the shell's", "The game can read the shell's DOM", "The CSP's `connect-src 'self'` keeps it off the internet", "The game can open `/host/ws`"], answer: [0, 1, 3], explain: "A different origin is what makes `allow-same-origin` safe: no shell DOM, storage or host socket." },
+    { q: "A8 · Which response header gave the game frame its own process?", type: "input", answer: ["Origin-Agent-Cluster", "Origin-Agent-Cluster: ?1", "origin-agent-cluster"], placeholder: "Header-Name", explain: "And no game changed, because games only use postMessage/MessagePort, which work across processes." },
+    { q: "B9 · Put one Jump tap's journey in order.", type: "order", items: ["`PadState.press` steps the counter", "`encodeInput` packs 10 bytes", "`Connection.sendPacket` picks data channel or WebSocket", "`classify` in protocol.rs accepts it", "`Hub::forward_input` adds the seat", "`decodeShellInput` in the shell", "`GameFrame.input` posts `{t:\"in\"}` on the port", "`party.input` reports `pressed.Jump`"], explain: "Phone → host core → shell → game. Every hop is a named file and function." },
+    { q: "B10 · A phone's screen locks for 20 seconds, then unlocks. What happens?", options: ["The player loses their seat and must rejoin with the code", "The phone reopens the WebSocket with its saved `playerId`; `Room::admit` restores the same seat without the key; the shell sends `leave` then `reconnect` to the game, and the SDK resets that player's tracker", "The game pauses for everyone", "Nothing; the connection survives a lock"], answer: 1, explain: "Within the 60 s hold the player comes back as themselves; the epoch changes and old counters are forgotten." },
+    { q: "B11 · Why does the room code change when the laptop kicks a phone?", options: ["Codes expire on every kick by accident", "The kicked phone knows the old key and code, so without rotating them it could just rejoin; players still in the room reconnect by `playerId`", "To reshuffle seats", "Because the QR code is cached"], answer: 1, explain: "`Hub::kick` closes the phone, `Room::remove` frees the seat, `rotate_credentials` makes a new key and code." },
+    { q: "B12 · A game calls `party.send(\"all\", { toast: \"Go!\" })`. Which limits apply on the way? (Pick all that apply.)", type: "multi", options: ["`GameFrame.allowSend`: at most 16 kB per message and 30 messages a second per target", "Each phone's bounded outgoing queue: a phone that stops reading is disconnected", "The phone's ping rate", "The room's 8-seat limit blocks the 9th toast"], answer: [0, 1], explain: "The shell rate-limits the game; the hub's per-phone queue (512 frames) protects memory." },
+    { q: "B13 · A dev-folder game's `main.js` is saved. Put the restart in order.", type: "order", items: ["The 1 s folder poll in `lib.rs` sees a new signature", "`rev` bumps", "`ShellOut::LibraryChanged` reaches the shell", "`reloadInPlace` relaunches the game with the same players"], explain: "Polling, a message, and an in-place relaunch." },
+    { q: "B14 · A remote friend joins on mobile data and a TURN key is configured. What is true? (Pick all that apply.)", type: "multi", options: ["The phone gets STUN + TURN in `welcome`, minus `:53` URLs", "The host gets STUN + UDP TURN only", "If the relay is used, the phone's status shows `WebRTC relay`", "The phone receives the Cloudflare API token"], answer: [0, 1, 2], explain: "Only short-lived credentials leave the laptop." },
+    { q: "C15 · Why are presses sent as wrapping counters rather than “button went down” events?", options: ["Counters are smaller", "A down event can be lost on an unreliable channel, and a quick tap between two steps is invisible in held state; a counter in every packet still shows it went up", "Events need JSON", "Counters are easier to draw"], answer: 1, explain: "Decision D8." },
+    { q: "C16 · Why is there a 60-second reconnect hold, and why may a full room give a held seat to a newcomer?", options: ["To punish leavers", "Phones drop constantly and must get back in as themselves; but the hold is for reconnects, not to keep newcomers out", "To save memory", "Because seats are numbered"], answer: 1, explain: "The longest-gone held seat is reused only when the room is full." },
+    { q: "C17 · Why does `host-core` take hooks in `Config` instead of depending on Tauri?", options: ["Tauri can't be linked twice", "So the core runs headless (dev server, tests) without a GUI framework; the app injects closures", "Hooks are required by Tokio", "For hot reloading"], answer: 1, explain: "Dependency inversion keeps the core testable." },
+    { q: "C18 · The zip import validates everything first, then still counts bytes while writing. Why both? (Pick all that apply.)", type: "multi", options: ["Validating first means nothing is written for a bad zip", "Counting while writing catches zip bombs whose declared sizes lie", "Counting is needed for the progress bar", "Validation alone can't see real inflated sizes"], answer: [0, 1, 3], explain: "Two layers: cheap checks up front, real measurements during the unpack." },
+    { q: "C19 · Why does the phone keep sending unchanged input every 250 ms when idle? (Pick all that apply.)", type: "multi", options: ["If a release packet was lost, the next idle packet corrects the state", "It keeps the host's 15 s idle timeout from firing on a quiet phone", "It makes the game run faster", "It refreshes the TURN credentials"], answer: [0, 1], explain: "A keepalive and a self-correcting state stream." },
+    { q: "C20 · Why does `startLoop` cap steps per frame at 5 and `dt` at 0.25 s?", options: ["To limit frame rate to 20 fps", "To avoid the spiral of death on slow machines and avoid simulating minutes at once after a stall", "Because phones send at 4 Hz", "To save battery"], answer: 1, explain: "Slow motion beats a frozen game." },
+    { q: "D21 · Find the bug in this version of `InputTracker.read`. What breaks?", code: "let delta = (r.c[i] - this.lastRead[i]) & 0xff;\nbuttons[label] = held;\nif (delta > 0) pressed[label] = delta;", options: ["Presses are never reported", "The “went backwards” rule (`if (delta > 128) delta = 0`) is gone: when a counter resets, a small negative difference becomes ~250 presses in one step", "Held buttons stop working", "Nothing"], answer: 1, explain: "A rebuilt pad or a restarted phone would make the player jump or fire a hundred-plus times at once." },
+    { q: "D22 · Find the bug in this version of `Hub::disconnect_phone`. What does a player notice?", code: "pub fn disconnect_phone(&self, player_id: &str, conn_id: u64) -> bool {\n    let mut phones = self.phones.lock().unwrap();\n    phones.remove(player_id);\n    self.room.lock().unwrap().disconnect(player_id, Instant::now());\n    true\n}", options: ["Nothing", "After a reconnect, the old connection closing marks the player disconnected even though the new one is live: they show “lost connection” and drop out while still holding the phone", "The room fills up", "Input is doubled"], answer: 1, explain: "The missing check is “is `conn_id` still this player's current connection?”" },
+    { q: "D23 · Find the bug in this version of `on_packet` in phone.rs. What is the risk?", code: "fn on_packet(hub: &Hub, player_id: &str, seat: u8, conn_id: u64, invalid: &AtomicU32, buf: &[u8]) -> Option<Vec<u8>> {\n    match classify(buf) {\n        Packet::Ping => Some(buf.to_vec()),\n        Packet::Input(pkt) => { hub.forward_input(seat, &pkt); None }\n        Packet::Invalid => { invalid.fetch_add(1, Ordering::Relaxed); None }\n    }\n}", options: ["Pings stop working", "Without the `is_current` check, a kicked or replaced connection (whose WebRTC link may still be open) can keep injecting input into a seat someone else may now own", "Invalid packets are accepted", "Input is delayed"], answer: 1, explain: "Never inject input into a seat unless this connection still owns it." },
+    { q: "D24 · Find the bug in this version of `client_origin` in http.rs. Who can exploit it?", code: "pub fn client_origin(peer: IpAddr, headers: &HeaderMap) -> (IpAddr, bool) {\n    if let Some(ip) = headers.get(CF_CONNECTING_IP).and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse().ok()) {\n        return (ip, true);\n    }\n    (peer, false)\n}", options: ["Nobody", "Any LAN device: it can forge `cf-connecting-ip` to change its apparent IP every attempt (dodging the wrong-code limit) and be marked online", "Only Cloudflare", "Only the host screen"], answer: 1, explain: "The header must only be trusted from a loopback peer, i.e. from `cloudflared`." },
+    { q: "D25 · Find the bug in this game's step function. What does a player notice?", code: "step: (dt) => {\n  for (const p of world.players.values()) {\n    if (readPad(party, p.id).pressed[0]) jump(p);\n    if (readPad(party, p.id).pressed[1]) dash(p);\n  }\n}", options: ["Jump fires twice", "Dash never fires: the first `readPad` consumed every press, so the second call sees zero", "Both work", "The stick is inverted"], answer: 1, explain: "Read input once per step per player into a variable." },
+    { q: "D26 · Find the bug in this version of the `startLoop` accumulator. When does it show?", code: "acc += dt;\nwhile (acc >= stepSeconds - 1e-9) {\n  timedStep(dbg);\n  acc -= stepSeconds;\n}", options: ["Never", "On a slow machine or after a long frame: no `MAX_STEPS_PER_FRAME`, so each frame owes more steps and the game freezes (spiral of death)", "Only at 144 Hz", "Only when paused"], answer: 1, explain: "The cap drops the backlog after 5 steps." },
+    { q: "D27 · Find the bug in this version of `PadState.press` in pad.js. What does a player notice?", code: "press(i) {\n  if (i < 0 || i >= MAX_BUTTONS) return false;\n  this.buttons |= 1 << i;\n  this.presses[i] = (this.presses[i] + 1) & 0xff;\n  return true;\n}", options: ["Buttons never release", "The “already held” check is gone: a second down for a held button (a second finger, a duplicate event) counts as another press — double jumps, double fires", "Counters stop wrapping", "Nothing"], answer: 1, explain: "The real code returns `false` when the bit is already set." },
+    { q: "D28 · Find the bug in this version of `resolve` in library.rs. What can a game read?", code: "pub fn resolve(root: &Path, rel: &str) -> Option<PathBuf> {\n    if !safe_relative(rel) || rel.split('/').any(|seg| seg.starts_with('.')) {\n        return None;\n    }\n    let file = root.join(rel);\n    file.is_file().then_some(file)\n}", options: ["Nothing extra", "Through a symlink, junction or 8.3 name like `GIT~1`, files outside the dev folder or inside `.git` — there's no `canonicalize` and no inside-the-root check", "Only `index.html`", "Other games' manifests only"], answer: 1, explain: "The second check after `canonicalize` is what closes the link and short-name gaps." },
+    { q: "E29 · Design a “buzz” feature: a game makes one phone vibrate. Which design points are right? (Pick all that apply.)", type: "multi", options: ["Send it as a phone-bound message (a `PhoneOut::Msg` payload or a new variant), never on the input channel", "Cap duration and rate per phone, and respect the user's vibration setting", "Only accept it from the running game, through `allowSend`-style limits", "On phones without `navigator.vibrate` (iPhones) it must be a silent no-op, and games must not rely on it for information", "Let games call `navigator.vibrate` on the phone directly"], answer: [0, 1, 2, 3], explain: "Games never touch phones directly; everything goes through the shell and host with limits." },
+    { q: "E30 · A teammate proposes moving all game simulations into the Rust host “for performance and cheating protection”. Which is the strongest reply?", options: ["Agree: Rust is always faster", "Mostly against: it would force every game into one runtime (D4); the perf report found the simulation is ~5% of the frame while drawing must stay in the browser anyway; and cheating matters little at a party on one shared screen. A host-side referee could be an opt-in for one competitive game", "Agree, but only for 3D games", "Against, because Rust can't do floating point"], answer: 1, explain: "Use the decisions and the measurements, not intuition." },
+  ]}
+/>
+</Step>
+
+<Step title="What to learn next">
+You now know enough to maintain HotTake. To go further:
+
+- **Rust async in depth:** [Tokio's tutorial](https://tokio.rs/tokio/tutorial) end to end, then *Rust for Rustaceans* (Jon Gjengset) on lifetimes, traits and unsafe.
+- **Networking for games:** Glenn Fiedler's [Gaffer On Games](https://gafferongames.com/) series (snapshot interpolation, deterministic lockstep), and [WebRTC for the Curious](https://webrtcforthecurious.com/) on ICE, DTLS and SCTP.
+- **Web security:** the [OWASP Top Ten](https://owasp.org/www-project-top-ten/), MDN on [CSP](https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP) and the [same-origin policy](https://developer.mozilla.org/en-US/docs/Web/Security/Same-origin_policy).
+- **Game feel and design:** *Game Feel* (Steve Swink); the talk "Juice it or lose it" (Jonasson & Purho); *The Art of Game Design* (Jesse Schell) for party-game design.
+- **Rendering:** [WebGL2 Fundamentals](https://webgl2fundamentals.org/), then OGL's examples (`games/_kit/vendor/ogl`) to understand `scene3d.js`.
+- **Desktop shipping:** [Tauri 2 docs](https://v2.tauri.app/) on code signing and the updater; Microsoft's documentation on Authenticode signing to remove the SmartScreen warning.
+- **In this repo:** read one wave spec end to end (for example the [wave 7 design](gh:docs/superpowers/specs/2026-11-21-wave7-design.md)) and its plan, then pick an item from the README's "Known open items" and do it.
+
+<Task id="next-step" title="Pick your next step">
+Choose one item from the list above and put a date on it.
+</Task>
+</Step>

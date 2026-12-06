@@ -1,0 +1,353 @@
+export const meta = { title: "Library, zip import and ported games", description: "Reading untrusted files safely: the game library, zip import, dev folders with live reload, and how third-party games were ported into HotTake.", module: 15, hours: 3, order: 15 };
+
+<Step title="Games you didn't write">
+A friend sends you `space-goats.zip`. You drop it on the HotTake window and it appears on the shelf. In that moment the host **unpacks a stranger's archive onto your disk and serves its files** — exactly where many real security bugs live.
+
+HotTake ships 71 built-in games embedded in the exe. Anything else lives in a **library**: [crates/host-core/src/library.rs](gh:crates/host-core/src/library.rs) keeps an index, `<config>/library.json` (config is `%APPDATA%\HotTake`, or `HOTTAKE_CONFIG_DIR`). Each entry is a `LibEntry` with an `id`, a `source` (`Imported` or `Folder`), a `path`, a `version` and when it was added; `rev` and `error` exist only at runtime.
+
+The second half of this module covers how third-party games — with their own engines, servers and licences — were **ported** into HotTake.
+
+<Check
+  q="Where do built-in games come from at run time?"
+  options={["From `library.json`", "They are embedded in the exe; `library.json` only lists imported games and dev folders", "Downloaded on first launch", "From the website"]}
+  answer={1}
+  explain="Built-ins are compiled in with rust-embed. The library is only for games the user added."
+/>
+</Step>
+
+<Step title="Routes and careful loading">
+Routes in [http.rs](gh:crates/host-core/src/http.rs), all under `/host/`, so `host_guard` makes them loopback-only:
+
+| Route | Function | Does |
+|---|---|---|
+| `GET /host/library/template.zip` | `library_template` | The starter game from `templates/starter/` as a zip |
+| `POST /host/library/import[?replace=1]` | `library_import` | Import a zip (400 invalid, 409 conflict, 413 too large) |
+| `POST /host/library/folder` | `library_folder` | Register a dev folder |
+| `POST /host/library/remove` | `library_remove` | Remove an imported game or unregister a folder |
+
+The library sits behind a `tokio::sync::Mutex` in the `Hub` because an import holds it for seconds while unpacking, from a blocking task.
+
+**Loading is careful too.** `Library::load` strips a byte-order mark; a corrupt `library.json` is renamed to `library.json.bad` and the library starts empty instead of crashing; `tidy_games_folder` cleans up after an earlier crash. Saving writes `library.json.tmp` and renames it over the real file, so a crash mid-write never leaves half a JSON file.
+
+<Check
+  q="Why does saving write `library.json.tmp` and then rename it?"
+  options={["Renames are faster than writes", "So a crash mid-write never leaves a half-written `library.json`: the rename swaps in a complete file at once", "To keep a backup", "Windows requires it"]}
+  answer={1}
+  explain="Write-then-rename is the classic atomic save. You'll see the same idea again for whole game folders."
+/>
+</Step>
+
+<Step title="Zip slips and zip bombs">
+Two classic attacks on unpackers:
+
+- A **zip slip** is an entry named `../../Windows/evil.dll` or `C:\evil` that a naive unpacker writes outside the target folder ([Snyk's Zip Slip write-up](https://security.snyk.io/research/zip-slip-vulnerability); see also [OWASP on path traversal](https://owasp.org/www-community/attacks/Path_Traversal)).
+- A **zip bomb** is a tiny zip that unpacks to gigabytes.
+
+`Library::import_zip(bytes, replace, builtin_ids)` defends in four stages. The limits at the top of the file:
+
+| Constant | Value |
+|---|---|
+| `MAX_ZIP_BYTES` | 64 MB |
+| `MAX_UNPACKED_BYTES` | 256 MB |
+| `MAX_ENTRIES` | 2000 |
+| `MAX_NAME_BYTES` | 255 per entry name |
+| `MAX_MANIFEST_BYTES` | 1 MB |
+
+The 64 MB zip limit is enforced even earlier, while the HTTP body is read (`library_import` answers 413).
+
+<Check
+  q="A 50 KB zip contains one file that inflates to 2 GB. What is it called?"
+  options={["A zip slip", "A zip bomb", "A symlink attack", "A DNS rebind"]}
+  answer={1}
+  explain="A zip bomb is small on the wire and huge on disk. A zip slip escapes the target folder instead."
+/>
+</Step>
+
+<Step title="Stage 1: read the directory, not the data">
+A zip's **central directory**, at the end of the file, lists every entry's name, size, type and compression. Stage 1 loops over it without decompressing anything:
+
+```rust
+// Pass 1: names, types and declared sizes from the central directory. Nothing is read.
+for i in 0..archive.len() {
+    let e = archive.by_index_data(i)?;
+    // name length ≤ 255 bytes; skip __MACOSX/
+    if !safe_relative(path) {
+        return Err(Invalid(format!("\"{}\" is not a safe path inside the game folder", name.escape_default())));
+    }
+    let file_type = e.unix_mode().map(|m| m & 0o170000).unwrap_or(0);
+    if e.is_symlink() || !matches!(file_type, 0 | 0o100000 | 0o040000) {
+        return Err(Invalid(format!("\"{name}\" is a link or device; only files and folders are allowed")));
+    }
+    if e.encrypted() { /* refuse */ }
+    if !is_dir && !matches!(e.compression(), Stored | Deflated) { /* refuse */ }
+    // Windows folders are case-insensitive: "A.js" and "a.js" would overwrite each other.
+    if !seen.insert(path.to_lowercase()) { /* refuse: appears twice */ }
+    declared = declared.saturating_add(e.size());
+    if declared > MAX_UNPACKED_BYTES { return Err(TooLarge(/* … */)); }
+}
+```
+
+Symlinks are refused because a link entry pointing at `C:\Users\you`, followed by a file "inside" it, is another way out of the folder. A file name that is also used as a folder by another entry (`a` and `A/b.txt`) can't be unpacked either, so it's refused up front.
+
+<Check
+  type="multi"
+  q="Which zips does stage 1 refuse before writing a single byte? (Pick all that apply.)"
+  options={["An entry `../evil.js`", "A symlink `assets` pointing at `C:\\Users`", "`Main.js` and `main.js` in the same zip", "A zip whose declared sizes add up to 300 MB", "A normal 2 MB game"]}
+  answer={[0, 1, 2, 3]}
+  explain="Unsafe path, link, case-only duplicate and declared size over 256 MB all fail in stage 1. A normal game passes."
+/>
+</Step>
+
+<Step title="safe_relative: the zip-slip guard">
+`safe_relative` (in [manifest.rs](gh:crates/host-core/src/manifest.rs)) is shared by zip entries, manifest paths and the cover route. It refuses:
+
+- empty paths and a leading `/`;
+- any `\` or `:` (drive letters, alternate data streams);
+- control characters and characters Windows can't store (`<>"|?*`);
+- empty, `.` or `..` segments;
+- segments ending in a dot or space (Windows silently drops those, so `a.` would alias `a`);
+- Windows device names like `con`, `nul.txt` or `com1`.
+
+<Check
+  type="multi"
+  q="Which entry names does `safe_relative` refuse? (Pick all that apply.)"
+  options={["`game/nul.txt`", "`C:/evil.js`", "`assets/sprites/hero.png`", "`img/logo.`", "`a/../b.js`"]}
+  answer={[0, 1, 3, 4]}
+  explain="`nul` is a device name, `:` marks a drive, a trailing dot is silently dropped by Windows, and `..` escapes. A plain nested path is fine."
+/>
+</Step>
+
+<Step title="Stage 2: find the root, check the manifest">
+The game root is either the zip's root or its **one** top-level folder (zipping a folder in Explorer produces that). `manifest.json` is read with a 1 MB cap and checked by `manifest::validate` against the list of files in the zip. Its id must not be a built-in's or a dev folder's.
+
+If the id is already imported and `replace` is false, the result is `Conflict` — HTTP **409**. The shell asks "Replace?" and retries with `?replace=1`.
+
+<Check
+  q={"A zip's manifest says `\"id\": \"coin-clash\"`. What happens?"}
+  options={["It replaces the built-in Coin Clash", "It's refused: an imported game may not use a built-in's id", "It's imported as `coin-clash-2`", "The shell asks Replace?"]}
+  answer={1}
+  explain="Built-in ids are reserved. Replace? only appears when the id belongs to an earlier import."
+/>
+</Step>
+
+<Step title="Stage 3: unpack into a staging folder">
+```rust
+let staging_path = games.join(temp_name(".staging-"));
+std::fs::create_dir(&staging_path)?;
+let mut staging = TempDir(Some(staging_path.clone()));   // deleted on drop unless disarmed
+// … for each planned file …
+let mut out = std::fs::File::create_new(&dest)?;          // never overwrites
+loop {
+    let n = src.read(&mut buf)?;
+    if n == 0 { break; }
+    written += n as u64;
+    written_total += n as u64;
+    if written > p.size {
+        return Err(Invalid(format!("\"{}\" is larger than the zip says; the zip is damaged", p.rel)));
+    }
+    if written_total > MAX_UNPACKED_BYTES { return Err(TooLarge(/* … */)); }
+    out.write_all(&buf[..n])?;
+}
+```
+
+The **declared** sizes from stage 1 can lie: a zip bomb can claim 1 KB and inflate to 10 GB. So the real bytes are counted while unpacking, and the import stops the moment a file exceeds its declared size or the total passes 256 MB.
+
+`TempDir` is a small **RAII guard** — a value that cleans up in its `Drop`. Any `?` early return drops it and deletes the half-written staging folder.
+
+<Check
+  q="Stage 1 already checked declared sizes. Why count real bytes again while unpacking?"
+  options={["For a progress bar", "Declared sizes can lie; a bomb claims 1 KB and inflates to gigabytes", "To compute a checksum", "Because deflate has no size field"]}
+  answer={1}
+  explain="Validate first so nothing is written for a bad zip, and count while writing because the zip's own numbers can't be trusted."
+/>
+</Step>
+
+<Step title="Stage 4: swap into place">
+```rust
+let target = games.join(&id);
+let old = if target.exists() {
+    let old = games.join(temp_name(&format!(".old-{id}-")));
+    std::fs::rename(&target, &old)?;               // move the old copy aside
+    Some(old)
+} else { None };
+if let Err(e) = std::fs::rename(&staging_path, &target) {
+    if let Some(old) = &old { let _ = std::fs::rename(old, &target); }   // put the old one back
+    return Err(Io(format!("could not move the game into place ({e})")));
+}
+staging.0 = None;           // disarm: the staging folder is now the game
+drop(TempDir(old));         // delete the old copy
+```
+
+A rename within one folder is effectively instant and all-or-nothing, so players never see a half-updated game. If the app crashes between the two renames, the next `Library::load` runs `tidy_games_folder`: it finds `.old-<id>-*` with no `<id>` beside it and renames it back, and deletes stray `.staging-*` and `.removing-*` folders.
+
+<Check
+  type="order"
+  q="Replacing an installed game: put the folder moves in order."
+  items={["Unpack everything into `.staging-…`", "Rename the installed `<id>` to `.old-<id>-…`", "Rename `.staging-…` to `<id>`", "Delete `.old-<id>-…`"]}
+  explain="If anything fails before the last step, the old copy is renamed back — now, or by `tidy_games_folder` on the next launch."
+/>
+</Step>
+
+<Step title="Serving library files: resolve">
+Library games are served from disk in `game_path` (http.rs) through `library::resolve(root, rel)`:
+
+```rust
+pub fn resolve(root: &Path, rel: &str) -> Option<PathBuf> {
+    if !safe_relative(rel) || rel.split('/').any(|seg| seg.starts_with('.')) {
+        return None;
+    }
+    let root = std::fs::canonicalize(root).ok()?;
+    let file = std::fs::canonicalize(join_rel(&root, rel)).ok()?;
+    // A link, junction or 8.3 short name (`GIT~1`) can lead into a hidden folder under a name that
+    // doesn't start with a dot.
+    let inside = file.strip_prefix(&root).ok()?;
+    let hidden = inside.components().any(|c| c.as_os_str().to_string_lossy().starts_with('.'));
+    (!hidden && file.is_file()).then_some(file)
+}
+```
+
+Why so strict? A dev folder is usually a project root containing `.env` (secrets) and `.git`. And every game shares the games origin (`127.0.0.1:47802`), so **any** game — including a stranger's import — can `fetch` any other game's files. Two layers:
+
+1. No segment of the requested path may start with `.`.
+2. After `canonicalize` (which resolves symlinks, junctions and 8.3 short names like `GIT~1` to the real path), the real path must still be inside the root and still contain no dot-segment.
+
+The README says it honestly: register only folders you don't mind other local programs reading.
+
+<Check
+  q="`resolve` already refused dot-segments in the request. What does the second check, after `canonicalize`, catch?"
+  options={["Very long paths", "Links, junctions and 8.3 short names like `GIT~1` whose requested name has no dot but whose real target is a hidden folder such as `.git`", "Upper-case file names", "Files over 256 MB"]}
+  answer={1}
+  explain="The request `GIT~1/config` has no dot, but canonicalizes to `.git/config`. Checking the real path closes that gap."
+/>
+</Step>
+
+<Step title="Dev folders and live reload">
+Developer mode › **Dev folder** sends a path to `POST /host/library/folder`. `register_folder` checks the path is absolute and exists, validates the manifest, and refuses ids that clash with built-ins or imports. The folder is served as-is, uncached (`no-store`), and never modified.
+
+Live reload, end to end:
+
+1. [lib.rs](gh:crates/host-core/src/lib.rs) spawns a task with a 1 s `interval` (`FOLDER_POLL`). Each tick runs `library::poll_folders` in `spawn_blocking` (it touches the disk).
+2. `poll_folders` walks each dev folder **without holding the library lock**, computing a signature — a hash of every file's relative path, size and modification time. It skips `.`-folders and `node_modules` and gives up past 5000 files or 16 levels deep.
+3. For a changed folder, `apply_scan` bumps `rev` and re-validates the manifest (keeping the last good one if the new one is broken, and recording the `error`).
+4. The host sends `ShellOut::LibraryChanged { id, rev, error }` to the shell.
+5. The shell ([web/shell/app.js](gh:web/shell/app.js) `onLibraryChanged`) reloads the catalog and, if that game is running, restarts it in place with the same players (`reloadInPlace`): "Reloaded *name* (rev N)".
+
+Polling instead of OS file-watch events is a deliberate simplicity choice: it works the same on every OS and filesystem, and one walk per second is cheap with the caps.
+
+<Check
+  type="order"
+  q="You save `main.js` in a dev folder. Put what happens in order."
+  items={["The 1 s poll computes a new folder signature", "`apply_scan` bumps `rev`", "The host sends `libraryChanged` to the shell", "The shell restarts the running game with the same players"]}
+  explain="Poll → rev → message → `reloadInPlace`. No file-watch API involved."
+/>
+</Step>
+
+<Step title="Manifests and licences">
+`manifest::validate(manifest, exists, builtin)` checks the field rules from Module 12. Two design points:
+
+- `exists` is a **closure**, so the same validator checks a zip listing (stage 2), a directory (dev folders) or the embedded assets (the built-in test).
+- **Licences.** `credits.license`, if given, must be on `ALLOWED_LICENSES`: MIT, BSD-2-Clause, BSD-3-Clause, Apache-2.0, ISC, CC0-1.0, CC-BY-4.0 and PolyForm-Noncommercial-1.0.0. The comment on the last one: allowed **only because HotTake is non-commercial**; Shadow Paint and Scrap Rally use it and would have to be removed or relicensed before any commercial use. "Used with permission" credits (no open licence) are accepted for built-in games only and must carry `credits.notes`.
+
+<Check
+  q="Why does `validate` take an `exists` closure instead of a folder path?"
+  options={["Closures are faster", "So one validator works for a zip listing, a folder on disk and the embedded assets", "To support network paths", "Rust can't pass paths to functions"]}
+  answer={1}
+  explain="The caller decides how to answer “does this file exist?”; the rules stay in one place."
+/>
+</Step>
+
+<Step title="Ported games">
+Some HotTake games are existing open-source (or permission-granted) web games. Each lives in `ports/<id>/` ([ports/README.md](gh:ports/README.md)):
+
+| Folder / file | Contents |
+|---|---|
+| `upstream/` | The original source at a **pinned commit**, copied without `.git` |
+| `hottake/` | The adapter: SDK glue, pad mapping, party lifecycle |
+| `static/` | `manifest.json`, `cover.svg`, `CREDITS.md`, `LICENSE` or `PERMISSION.md`, copied into the build |
+| `PORT.md` | Upstream URL and commit, licence or permission, every removed and changed upstream file, known limits |
+| `package.json`, `vite.config.ts` | The port's own build (its `node_modules` stay inside `ports/<id>/`) |
+
+Read [ports/cartastrophe/PORT.md](gh:ports/cartastrophe/PORT.md) as the example. Cartastrophe was a peer-to-peer online game. The port **removed** its signalling server, PeerJS and WebRTC client, and clipboard sharing (each with a reason), and **added** `hottake/party-host.ts`, which maps phone pads to sim commands, seats players, handles late joins and pause, and calls `party.end` with per-player contribution scores.
+
+Games with an authoritative server need more. Night Siege's upstream runs a Node game server. The adapter ([ports/night-siege/PORT.md](gh:ports/night-siege/PORT.md)) runs that server **inside the page**: `hottake/loopback-adapter.ts` implements upstream's socket interfaces (`LoopbackServerAdapter`, `LoopbackServerSocket`, `LoopbackClientSocket`) with in-memory message passing in the original frame format, and `hottake/local-server.ts` steps the server at upstream's own 20 Hz from an accumulator. The game code barely changes; only the transport is swapped.
+
+<Callout kind="decision" title="D15 · Ports keep the upstream source, pinned, plus an adapter">
+A clear licence trail, easy diffs against upstream, offline release builds. [Read the decision](/learn/decisions#d15-ports-keep-the-upstream-source-pinned-plus-an-adapter).
+</Callout>
+
+<Check
+  q="How does Night Siege's upstream Node server run inside HotTake?"
+  options={["On a cloud server", "In the Rust host", "Inside the game page, with loopback sockets passing messages in memory", "On the leader's phone"]}
+  answer={2}
+  explain="The adapter implements upstream's socket interfaces in memory and steps the server at its original 20 Hz, so the game logic stays almost untouched."
+/>
+</Step>
+
+<Step title="Building a port">
+```powershell
+npm run build:ports -- cartastrophe
+```
+
+[scripts/build-ports.mjs](gh:scripts/build-ports.mjs), per port: install dependencies, `vite build` into `games/<id>.build`, copy `static/`, check the required files (`index.html`, `manifest.json`, `cover.svg`, `CREDITS.md`), **scan the bundle**, then swap into `games/<id>`.
+
+The scan (`scanBundle`) looks for things the games CSP would block or that would reach the internet: `http(s)://` in `src`/`href`/`url()`/`fetch`/`import`, and `eval(` / `new Function(`. Waivers live in the port's `bundle-allow.json`; each needs a `why`, and an unused waiver is itself an error (`applyAllowlist`: "stale (waives nothing)"). Cartastrophe waives Pixi's internal `new Function(` checks only.
+
+The swap is the same idea as the zip import: build next to the target, then rename, so a failed build leaves `games/<id>` untouched. The output is **committed**, so a release build embeds it without Node or the network. And because the games CSP is never loosened (no `'wasm-unsafe-eval'`), ports that used Rapier (a WebAssembly physics engine) got hand-written JavaScript physics instead.
+
+<Callout kind="decision" title="D10 · Games in a sandboxed iframe on a second origin">
+Every game, ported or not, keeps the same sandbox and CSP. [Read the decision](/learn/decisions#d10-games-in-a-sandboxed-iframe-on-a-second-origin).
+</Callout>
+
+<Check
+  q="Why is a port's built output committed to `games/<id>/` instead of being built during the release?"
+  options={["Git needs it", "So a release build embeds it offline, with no Node build step or network", "To make the repo bigger", "Because Vite can't run on Windows"]}
+  answer={1}
+  explain="`npm run app:build` only compiles Rust and embeds files; it must not depend on npm or the internet."
+/>
+</Step>
+
+<Step title="Be the attacker">
+<Task id="library-tests" title="Run the library tests">
+```powershell
+cargo test -p host-core --test library
+```
+
+Open [crates/host-core/tests/library.rs](gh:crates/host-core/tests/library.rs) and read `zip_slip_entries_are_refused_and_nothing_is_written` and `declared_size_over_256_mb_is_too_large_without_unpacking`. How does the second test fake a huge declared size without a huge file?
+</Task>
+
+<Task id="malicious-zips" title="Name the check">
+For each malicious zip, name the exact check (function and condition) that stops it: `../evil.js`; `C:/evil.js`; `game/nul.txt`; a symlink `assets` pointing at `C:\Users`; `Main.js` and `main.js` together; a 50 KB zip whose `data.bin` declares 1 KB but inflates to 2 GB; a manifest with `"id": "coin-clash"`.
+</Task>
+
+<Task id="crash-recovery" title="Crash recovery">
+Draw the folder contents at each moment of a replace (`tap-race` v1 installed, v2 importing) and mark where a crash would leave things. For each, what does `tidy_games_folder` do on the next launch?
+</Task>
+
+<Task id="read-a-port" title="Read a port">
+In `ports/cartastrophe/PORT.md`, list every upstream file that was *modified* (not removed) and why.
+</Task>
+
+<Task id="export-tap-race" title="Export your game">
+Zip your Tap Race folder from Module 12 and import it. Then import it again: what does the shell ask, and which HTTP status triggered that?
+</Task>
+
+<Check
+  q="The 50 KB zip whose `data.bin` declares 1 KB but inflates to 2 GB: which stage stops it?"
+  options={["Stage 1, from the declared sizes", "Stage 3, while unpacking, when the file passes its declared size", "Stage 2, at the manifest", "It isn't stopped"]}
+  answer={1}
+  explain="Its declared size looks harmless, so stage 1 passes it. Counting real bytes in stage 3 catches it at 1 KB + 1 byte."
+/>
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "What is a zip slip, and which function is the main guard against it?", options: ["A zip that inflates hugely; `MAX_UNPACKED_BYTES`", "An entry whose path escapes the target folder; `safe_relative`", "A corrupted central directory; `by_index_data`", "Two files with the same name; `seen.insert`"], answer: 1, explain: "`safe_relative` (manifest.rs) refuses `..`, absolute paths, drive letters and other escapes for every entry." },
+    { q: "Why does the import count real unpacked bytes when the central directory already gave sizes?", options: ["To show progress", "Declared sizes can lie; a zip bomb claims a small size and inflates hugely", "Deflate has no sizes", "For a checksum"], answer: 1, explain: "The unpack stops the moment a file exceeds its declared size or the total passes 256 MB." },
+    { q: "Why unpack into `.staging-…` and rename, instead of unpacking straight into `games/<id>`?", type: "multi", options: ["A failure leaves nothing behind: the `TempDir` guard deletes the staging folder", "Players never see a half-updated game", "Replacing is two renames, with the old copy restored on failure or after a crash", "It makes unpacking faster"], answer: [0, 1, 2], explain: "Speed isn't the point; atomicity and recovery are." },
+    { q: "`resolve` refuses dot-segments, then checks again after `canonicalize`. What does the second check catch?", options: ["Paths over 255 bytes", "Links, junctions and 8.3 short names (`GIT~1`) that lead into hidden folders like `.git`", "Upper-case names", "Missing files"], answer: 1, explain: "The requested name may have no dot while the real path does." },
+    { q: "Put the dev-folder reload in order.", type: "order", items: ["A 1 s poll sees a new folder signature", "`rev` goes up", "The host sends `libraryChanged` to the shell", "The shell restarts the game in place with the same players"], explain: "Polling keeps it identical on every OS; `reloadInPlace` keeps the players." },
+    { q: "What is in `ports/<id>/PORT.md`? (Pick all that apply.)", type: "multi", options: ["The upstream URL and pinned commit", "The licence or permission", "Every removed or changed upstream file", "The built JavaScript bundle", "Known limits of the port"], answer: [0, 1, 2, 4], explain: "The bundle goes to `games/<id>/` (committed, so release builds stay offline); `PORT.md` is the paper trail." },
+  ]}
+/>
+</Step>

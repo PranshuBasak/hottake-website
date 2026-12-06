@@ -1,0 +1,895 @@
+export const meta = { title: "Making games", description: "How a HotTake game is built: a fixed-timestep loop, a pure seeded simulation, a renderer and SDK glue — then you build Tap Race.", module: 12, hours: 8, order: 12 };
+
+<Step title="Why a 144 Hz screen breaks a jump">
+Two friends play Coin Clash. One laptop has a 60 Hz screen, the other a 144 Hz gaming monitor. On the gaming monitor, a player clears a gap that's impossible at 60 Hz. Why?
+
+The browser calls `requestAnimationFrame` (rAF) once per display refresh: 60 times a second on most laptops, 144 on a gaming monitor, fewer when the machine is busy. If a game moves a player `speed × frameTime` every frame, two things go wrong:
+
+- **Different screens, different physics.** A jump adds gravity in steps. Big steps and small steps give slightly different arcs.
+- **Nothing is reproducible.** You can't test "after 2 seconds of holding right, the player is at x = 1040", because the answer depends on the frame times.
+
+This module is about the game itself: how a HotTake game is structured so it runs the same on every screen, can be tested in Node, and is fun to learn in seconds. You finish by building your own game, **Tap Race**.
+
+<Check
+  q="Why can the same jump reach a different height on a 144 Hz screen if physics runs once per display frame?"
+  options={["The GPU is faster", "Gravity is added in different-sized steps, so the arc comes out slightly different", "144 Hz screens round positions to whole pixels", "The phone sends input faster to fast screens"]}
+  answer={1}
+  explain="Integrating motion in steps of 1/144 s versus 1/60 s gives slightly different results. The fix is to step the physics at one fixed size everywhere."
+/>
+</Step>
+
+<Step title="Fix your timestep">
+The fix comes from Glenn Fiedler's classic article [Fix Your Timestep!](https://gafferongames.com/post/fix_your_timestep/):
+
+1. Keep the **simulation** at a fixed step, for example exactly 1/60 s.
+2. Each display frame, add the real elapsed time to an **accumulator** and run as many fixed steps as fit.
+3. **Render** once per display frame. The time left in the accumulator (less than one step) says how far you are between the last two simulation states. That fraction is **alpha**; drawing the in-between position is **interpolation**.
+
+Play with it: change the display rate and watch how many fixed steps each frame runs, and what alpha does.
+
+<FixedTimestep />
+
+<Check
+  q="With a 60 Hz simulation on a 144 Hz display, how many fixed steps does a typical display frame run?"
+  options={["Exactly 1, always", "0 or 1 — more than half of the frames run none and just interpolate", "2 or 3", "144"]}
+  answer={1}
+  explain="A 144 Hz frame is about 6.9 ms, a step is 16.7 ms. On average 60/144 ≈ 0.42 steps per frame, so most frames only redraw with a new alpha."
+/>
+
+<Callout kind="decision" title="D14 · Fixed-timestep, pure simulations">
+Same physics on every screen, and simulations that can be tested and replayed exactly. [Read the decision](/learn/decisions#d14-fixed-timestep-pure-simulations).
+</Callout>
+</Step>
+
+<Step title="startLoop: real time and its cap">
+Almost every built-in game uses `startLoop` in [games/_kit/loop.js](gh:games/_kit/loop.js).
+
+```js
+const MAX_STEPS_PER_FRAME = 5;
+export const PAUSED_RENDER_MS = 200;
+
+export function startLoop({ step, render, stepSeconds = 1 / 60, isPaused = () => false, _clock } = {}) {
+  const clock = _clock ?? browserClock();   // tests pass a fake clock
+  let last = null;
+  let acc = 0;                              // the accumulator, in seconds
+  // …
+  function frame(now) {
+    let dt = last === null ? 0 : Math.min(0.25, (now - last) / 1000);
+    last = now;
+```
+
+- `dt` is the real time since the last frame, in seconds. It is **capped at 0.25 s**: if the tab was hidden for a minute, the game does not try to simulate a minute in one go.
+- `_clock` lets tests drive the loop without a browser ([tests/js/loop-debug.test.mjs](gh:tests/js/loop-debug.test.mjs)). Passing the clock in is the same trick as passing `now` into `Room::sweep`.
+
+<Check
+  type="input"
+  q="The tab was hidden for 30 seconds. What is `dt` (in seconds) on the first frame after it comes back?"
+  answer={["0.25", ".25", "0.25 s", "0.25s"]}
+  placeholder="seconds"
+  explain="`Math.min(0.25, …)` caps it. The game loses that time instead of simulating 30 seconds at once."
+/>
+</Step>
+
+<Step title="startLoop: the accumulator">
+The heart of the loop, when the game isn't paused:
+
+```js
+      pausedDrawAt = null;
+      acc += dt;
+      let n = 0;
+      while (acc >= stepSeconds - 1e-9 && n < MAX_STEPS_PER_FRAME) {
+        timedStep(dbg);
+        acc -= stepSeconds;
+        n++;
+      }
+      if (n === MAX_STEPS_PER_FRAME) acc = Math.min(acc, stepSeconds); // drop the backlog instead of spiralling
+    }
+    render(Math.max(0, Math.min(1, acc / stepSeconds)));            // alpha
+```
+
+Two ideas hide in here:
+
+- **The spiral of death.** Suppose one step takes longer than one step's worth of real time (a slow laptop). Next frame more time is owed, so more steps run, which take even longer… and the game freezes. After 5 steps the rest of the backlog is thrown away: the game runs in slow motion instead of locking up.
+- **The `- 1e-9`.** Floating-point sums like `1/60 + 1/60 + …` are never exact. The tiny tolerance stops a step being skipped because `acc` came out as `0.016666666` instead of `0.016666667`.
+
+`timedStep` measures each step (a moving average) into `dbg.stepCost` so the debug dock can show the simulation cost.
+
+<Check
+  q="A slow laptop takes 25 ms to run one 16.7 ms step. What does the 5-step cap change?"
+  options={["Nothing; the game still freezes", "The game runs in slow motion instead of freezing, because the extra backlog is dropped", "The game skips rendering", "The steps get shorter"]}
+  answer={1}
+  explain="Without the cap, each frame owes more steps than the last and the loop never catches up. With it, the backlog is thrown away and time just passes slower in the game."
+/>
+</Step>
+
+<Step title="Paused, debug and slow motion">
+While the host's pause card is up (`party.paused`), the loop doesn't step and redraws only every `PAUSED_RENDER_MS`:
+
+```js
+    if (isPaused()) {
+      if (pausedDrawAt !== null && now - pausedDrawAt < PAUSED_RENDER_MS) {
+        id = clock.raf(frame);                    // skip this frame entirely
+        return;
+      }
+      pausedDrawAt = now;                         // draw at most every 200 ms while paused
+    }
+```
+
+The accumulator is left alone, so no steps are "owed" for the paused time. Why draw at all? Players join, the window resizes, the game may show a paused overlay.
+
+When the SDK created `globalThis.HotTakeDebug` (Developer mode, Module 11), the debug dock can slow time and single-step:
+
+```js
+    const dbg = globalThis.HotTakeDebug;
+    if (dbg) {
+      dt *= dbg.speed ?? 1;                       // 0.5× or 0.25× slow motion from the debug dock
+      if (dbg.frozen && !isPaused()) {
+        while (dbg.steps > 0) { dbg.steps--; timedStep(dbg); }   // "Step" button: one step at a time
+        render(/* same alpha */);
+        // … schedule the next frame and return
+      }
+    }
+```
+
+<Callout kind="decision" title="D16 · Give the game its own renderer process">
+The 5 fps paused redraw came from the performance pass: a paused game used to burn 42–62% of a core repainting a frozen frame. [Read the decision](/learn/decisions#d16-give-the-game-its-own-renderer-process).
+</Callout>
+
+<Check
+  type="input"
+  q="At most how often (in milliseconds) does a paused game redraw?"
+  answer={["200", "200 ms", "200ms"]}
+  placeholder="milliseconds"
+  explain="`PAUSED_RENDER_MS = 200`: 5 frames a second, enough for joins and resizes, cheap for the CPU and GPU."
+/>
+</Step>
+
+<Step title="A pure simulation: Coin Clash">
+Open [games/coin-clash/sim.js](gh:games/coin-clash/sim.js). Its first line says it all:
+
+```js
+// Coin Clash simulation: deterministic, fixed-step, no DOM. Rendering and SDK glue live elsewhere.
+```
+
+**Pure** means the simulation never touches the DOM, the network, the clock or `Math.random`. Same world + same inputs → same next world, every time. Its whole API is four functions:
+
+| Function | What it does |
+|---|---|
+| `createWorld({ rows, seed, roundTime, countdown })` | Builds the world from an ASCII level (`S` spawn, `c` coin spot, `#` wall, `=` one-way platform) |
+| `addPlayer(world, { id, seat, name, color })` | Adds a player, or re-activates one who reconnected (keeps their coins) |
+| `step(world, inputs, dt)` | Advances one fixed step; `inputs` is a `Map` of id → `{ x, y, jump, jumpPressed, dashPressed }`; **returns events** |
+| `ranking(world)` | Players sorted by coins, ties by seat |
+
+The world is a plain object you can print, compare and snapshot:
+
+```js
+const world = {
+  rows, spawns, spots, drops: [], players: new Map(),
+  phase: "countdown",        // "countdown" → "play" → "over"
+  timer: countdown, roundTime, time: 0, coinTimer: 0, nextSpawn: 0,
+  random: mulberry32(seed),  // the only source of randomness
+};
+```
+
+<Check
+  type="multi"
+  q="Which of these may `sim.js` never use? (Pick all that apply.)"
+  options={["`Math.random`", "`performance.now()`", "The DOM", "Plain arithmetic on the world object", "`party.send`"]}
+  answer={[0, 1, 2, 4]}
+  explain="Randomness, the clock, the DOM and the SDK/network all make the simulation impure: not deterministic and not testable in Node. Arithmetic on the world is exactly what it's for."
+/>
+</Step>
+
+<Step title="step returns events">
+```js
+export function step(world, inputs, dt = STEP) {
+  const events = [];
+  world.time += dt;
+  if (world.phase === "countdown") { /* tick… then */ events.push({ type: "start" }); }
+  else if (world.phase === "play") { /* … */ if (world.timer <= 0) { world.phase = "over"; events.push({ type: "end" }); } }
+  for (const p of world.players.values()) updatePlayer(world, p, inputs.get(p.id), dt, events);
+  if (world.phase === "play") { interact(world, events); /* coins */ collectCoins(world, events); }
+  updateDrops(world, dt);
+  return events;
+}
+```
+
+Why return events instead of playing sounds directly? Because the simulation must stay pure. `main.js` turns `{ type: "coin" }` into a sound and `{ type: "stomp", victim }` into a phone toast; the renderer turns events into particles. Tests just check the event list.
+
+<Check
+  q="A test wants to know that stomping a player happened. What does it check?"
+  options={["That a stomp sound played", "That `step` returned an event with `type: \"stomp\"`", "The canvas pixels", "The phone's toast"]}
+  answer={1}
+  explain="Events are the simulation's only output besides the world itself. Sound, particles and toasts are added outside, so the test doesn't need a browser."
+/>
+</Step>
+
+<Step title="The tuning table and two platformer tricks">
+All gameplay numbers live in one exported object, so a designer can tune without hunting through code. Units are pixels and seconds.
+
+```js
+export const C = {
+  gravity: 3400, maxFall: 1500, runSpeed: 520,
+  jumpVelocity: 1180, jumpCut: 0.45,
+  coyote: 0.09, buffer: 0.12,
+  dashSpeed: 1250, dashTime: 0.16, dashCooldown: 1.0,
+  stompBounce: 850, stompStun: 1.1, roundTime: 90, coinMax: 7, /* … */
+};
+```
+
+- **Coyote time (`coyote: 0.09`).** For 90 ms after you run off a ledge you can still jump — like the cartoon coyote who hangs in the air before falling. Without it, players press Jump "on the edge" and nothing happens.
+- **Jump buffer (`buffer: 0.12`).** Press Jump up to 120 ms *before* landing and the jump happens on landing. Phone input arrives tens of milliseconds late, so this matters even more in HotTake.
+- **`jumpCut: 0.45`** is variable jump height: let go early and the upward speed is cut, so short taps make short hops.
+
+Both tricks live in [games/_kit/platformer.js](gh:games/_kit/platformer.js), `stepBody`:
+
+```js
+b.coyote = b.onGround ? C.coyote : Math.max(0, b.coyote - dt);   // refilled while standing
+b.buffer = input.jumpPressed ? C.buffer : Math.max(0, b.buffer - dt);
+// …
+} else if (b.buffer > 0 && b.coyote > 0) {   // a buffered press meets a recent ground contact: jump
+  // …
+  b.buffer = 0;
+  b.coyote = 0;
+}
+```
+
+<Check
+  q="A player presses Jump 80 ms before landing. Which setting makes the jump still happen?"
+  options={["Coyote time", "The jump buffer", "`jumpCut`", "`maxFall`"]}
+  answer={1}
+  explain="The buffer remembers a press for 120 ms and fires it on landing. Coyote time is the other direction: jumping shortly after leaving a ledge."
+/>
+</Step>
+
+<Step title="Seeded randomness">
+[games/_kit/rng.js](gh:games/_kit/rng.js):
+
+```js
+// Seeded PRNG (mulberry32): reproducible rounds for tests and replays.
+export function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+```
+
+You don't need to understand the bit mixing. What matters: **the same seed gives the same sequence of numbers between 0 and 1, every time, on every machine.** The game picks a random seed once (`(Math.random() * 2 ** 31) | 0` in `main.js`), then the simulation only ever calls `world.random()`. A test passes `seed: 42` and gets the same coin spawns forever.
+
+<Check
+  q="Where is `Math.random` allowed in Coin Clash?"
+  options={["Anywhere in `sim.js`", "Only in `main.js`, once, to pick the seed", "Only in `render.js`", "Nowhere at all"]}
+  answer={1}
+  explain="The glue picks a seed; from then on the simulation draws every random number from the seeded generator, so a run can be replayed exactly."
+/>
+</Step>
+
+<Step title="The renderer reads and interpolates">
+[games/coin-clash/render.js](gh:games/coin-clash/render.js), class `Renderer`. `draw(world, alpha, t, dt, resultsProgress)` never changes the world; it only reads it. Each player stores `prevX/prevY` (set at the start of every step) and `x/y` (after it), and the renderer draws the in-between:
+
+```js
+drawPlayer(g, p, alpha, t, leader) {
+  const x = lerp(p.prevX, p.x, alpha);
+  const y = lerp(p.prevY, p.y, alpha);
+  // …
+}
+```
+
+`lerp(a, b, t) = a + (b - a) × t` (linear interpolation). That is why motion looks smooth on a 144 Hz screen while the simulation runs at 60 Hz.
+
+<Check
+  type="input"
+  q="`prevX` is 100, `x` is 110 and `alpha` is 0.3. At what x is the player drawn?"
+  answer={["103"]}
+  placeholder="a number"
+  explain="100 + (110 − 100) × 0.3 = 103."
+/>
+</Step>
+
+<Step title="main.js: connect and roster">
+[games/coin-clash/main.js](gh:games/coin-clash/main.js) is the only file that knows HotTake exists. The shape:
+
+```js
+import { Party } from "/sdk/screen-sdk.js";
+import { STEP, addPlayer, createWorld, ranking, setActive, step } from "./sim.js";
+import { Renderer } from "./render.js";
+import { startLoop } from "../_kit/loop.js";
+import { readPad } from "../_kit/input.js";
+import { Synth } from "../_kit/sfx.js";
+
+const party = await Party.connect();          // 1. handshake with the shell
+party.loading(0.2);
+// … renderer, sound, world …
+const join = (p) => addPlayer(world, p);       // 2. roster: everyone present now, plus events later
+for (const p of party.players) if (p.connected) join(p);
+party.on("join", join);
+party.on("reconnect", join);
+party.on("leave", (p) => setActive(world, p.id, false));
+party.on("volume", (v) => sfx.setVolume(v));
+
+party.setController(CONTROLLER);               // 3. tell phones which pad to show
+party.loading(1);
+party.ready();                                 // 4. must happen within 30 s or the watchdog unloads us
+```
+
+<Check
+  type="order"
+  q="Put a game's start-up in order."
+  items={["`await Party.connect()`", "Add everyone in `party.players` and subscribe to join/leave/reconnect", "`party.setController(…)`", "`party.ready()`"]}
+  explain="Handshake first, then the roster (present players plus future events), then tell phones which pad to show, then hide the loader with ready() — within 30 seconds."
+/>
+</Step>
+
+<Step title="main.js: read input once per step">
+```js
+function readInputs() {
+  const inputs = new Map();
+  for (const p of world.players.values()) {
+    if (!p.active) continue;
+    const pad = readPad(party, p.id);
+    inputs.set(p.id, { x: pad.x, y: pad.sy, jump: pad.held[0], jumpPressed: pad.pressed[0], dashPressed: pad.pressed[1] });
+  }
+  return inputs;
+}
+```
+
+[games/_kit/input.js](gh:games/_kit/input.js), `readPad(party, id, { deadzone = 0.3 })`, wraps `party.input(id)` and returns the stick both quantised (`x`, `y` ∈ −1, 0, 1) and raw (`sx`, `sy`), plus `held[i]` and `pressed[i]` by button **index**.
+
+The most important rule in game code is the comment at the top of that file: **`party.input(id)` consumes press deltas — call it once per step per player.** Call it twice and the second call sees zero presses.
+
+<Callout kind="decision" title="D8 · Press counters, so a tap is never lost">
+Counters only work if each step reads them exactly once. [Read the decision](/learn/decisions#d8-press-counters-so-a-tap-is-never-lost).
+</Callout>
+
+<Check
+  q="This step function has a bug. What do players notice?"
+  code={"for (const p of world.players.values()) {\n  if (readPad(party, p.id).pressed[0]) jump(p);\n  if (readPad(party, p.id).pressed[1]) dash(p);\n}"}
+  options={["Jump fires twice", "Dash never fires", "Both buttons work but lag", "The stick stops working"]}
+  answer={1}
+  explain="The first `readPad` call consumes every press since the last read, so the second call always sees zero. Read once per step into a variable."
+/>
+</Step>
+
+<Step title="main.js: events, the loop and the end">
+Events become feedback:
+
+```js
+function onEvents(events) {
+  renderer.onEvents(events, world);
+  for (const e of events) {
+    playEvent(e.type);
+    if (e.type === "stomp") party.send(e.victim, { toast: "Stomped! You dropped coins" });
+    if (e.type === "end") resultsT = 0;
+  }
+}
+```
+
+And the loop ends the game with scores, 7 seconds after the round's `end` event:
+
+```js
+startLoop({
+  stepSeconds: STEP,
+  isPaused: () => party.paused,
+  step: (dt) => {
+    onEvents(step(world, readInputs(), dt));
+    if (resultsT !== null) {
+      resultsT += dt;
+      if (resultsT >= RESULTS_SECONDS && !ended) {
+        ended = true;
+        party.end({ scores: Object.fromEntries(ranking(world).map((r) => [r.id, r.coins])) });
+      }
+    }
+  },
+  render: (alpha) => { /* renderer.draw(world, alpha, …) */ },
+});
+```
+
+`party.end({ scores })` sends the game back to the lobby. Scores are `{ [playerId]: number }`; higher wins unless you pass `lowerIsBetter: true` (golf strokes, race times). A Tournament turns them into places and 3/2/1 points. The `ended` flag matters: calling `end` twice would be a bug.
+
+**Sound without audio files.** [games/_kit/sfx.js](gh:games/_kit/sfx.js), class `Synth`, builds sounds from oscillators with the Web Audio API: named recipes (`jump`, `land`, `hit`, `coin`, `boom`, `tick`, `win`) via `sfx.play(name)`, and `sfx.tone(freq, dur, { type, slide, gain, delay })` for custom ones. The `AudioContext` is created lazily, so importing it in a Node test is safe. Later waves added recorded effects (`samples.js`, `SampleBank`) that fall back to synth sounds.
+
+<Check
+  q="A golf game wants the fewest strokes to win. What does it pass?"
+  options={["`party.end({ scores })` with negative strokes", "`party.end({ scores, lowerIsBetter: true })`", "`party.end({ ranking })`", "It must sort the scores itself"]}
+  answer={1}
+  explain="`lowerIsBetter: true` tells the shell (and a tournament) to rank the smallest score first."
+/>
+</Step>
+
+<Step title="The kit">
+The kit lives in [games/_kit/](gh:games/_kit/) and is served to every game as `../_kit/`. It is optional — a game may ignore it — and most files are pure, so Node tests import them directly.
+
+| Group | Files | Key exports |
+|---|---|---|
+| **Loop and input** | `loop.js`, `input.js`, `swipe.js` | `startLoop`, `readPad`, `readSwipes` |
+| **Turns and choices** | `turns.js`, `lockin.js`, `pick.js` | per-player pad banners, secret simultaneous choices, who drives a start card |
+| **Round flow and results** | `rounds.js`, `results.js` | warm-up → play → round over; `drawResults`, `resultHeadline` |
+| **Randomness and maths** | `rng.js`, `tween.js` | `mulberry32`; `lerp`, `ease` |
+| **Sound** | `sfx.js`, `sfx2.js`, `samples.js` | `Synth`; `noise`, `chord`, `blip`; `SampleBank` |
+| **Feel ("juice")** | `juice.js`, `quality.js`, `frame-guard.js` | `Shake`, `HitStop`, `FlashLimiter` (≤ 3 flashes/s), `Particles`; `QualityGuard`; `guardFrame` |
+| **HUD and drawing** | `hud.js`, `clarity.js`, `draw-util.js`, `sprites.js`, `pixel.js` | safe area, score strip, timer pill; goal banner, countdown, "+N" pop-ups; canvas helpers; sprite sheets; a 640×360 pixel layer |
+| **Physics** | `arena.js`, `combat.js`, `platformer.js`, `movers.js`, `plates.js` | one-stick movement and circles; melee hits; tile platformers; moving platforms; pressure plates |
+| **Board games** | `dice.js` | rolling, tumbling and drawing dice |
+| **Pseudo-3D and 3D** | `road.js`, `road-view.js`, `pack.js`, `cam3d.js`, `scene3d.js`, `vendor/ogl`, `vendor/planck` | an arcade road; a small 3D scene on OGL; 2D physics |
+| **Saving** | `save.js` | `createSave(key, { version, migrate, fallback })` over `localStorage` |
+
+Rule from the wave specs: new kit helpers go in **new files**, so existing games never change underneath you.
+
+<Callout kind="decision" title="D4 · The host never runs game logic">
+No engine is built into the platform; the kit is an optional helper library. [Read the decision](/learn/decisions#d4-the-host-never-runs-game-logic).
+</Callout>
+
+<Check
+  q="Why do new kit helpers go in new files instead of growing old ones?"
+  options={["Files have a size limit", "So existing games never change underneath you", "The CSP blocks large files", "Node tests can only import small files"]}
+  answer={1}
+  explain="70-odd games import the kit. Adding new files means a helper change can never silently alter a game that already works."
+/>
+</Step>
+
+<Step title="The manifest">
+Every game folder has a [manifest.json](gh:games/coin-clash/manifest.json):
+
+```json
+{
+  "id": "coin-clash", "name": "Coin Clash",
+  "tagline": "Grab coins, stomp rivals, dash to bump. Most coins in 90 seconds wins.",
+  "tags": ["party", "platformer", "brawl"],
+  "version": "1.0.0", "sdk": "1", "entry": "index.html", "cover": "cover.svg",
+  "players": { "min": 1, "max": 8 },
+  "controller": { "layout": "gamepad", "stick": "dpad", "buttons": ["Jump", "Dash"] },
+  "aspect": "16:9"
+}
+```
+
+It is checked by `validate` in [crates/host-core/src/manifest.rs](gh:crates/host-core/src/manifest.rs) (for imports and dev folders); every built-in is checked by the Rust test `every_builtin_manifest_is_valid` and by [tests/js/manifests.test.mjs](gh:tests/js/manifests.test.mjs). The main rules:
+
+- `id`: 2–40 characters of `a-z`, `0-9`, `-`; not a built-in's id.
+- `name` ≤ 40 characters, `tagline` ≤ 80, `tags` 1–6 non-empty strings.
+- `players`: `1 ≤ min ≤ max ≤ 8`.
+- `controller.buttons`: at most 4.
+- `entry` and `cover` must be safe relative paths that exist; the cover is SVG or PNG.
+- `credits.license`, if present, must be on the allowed list.
+
+The first problem found is shown verbatim, for example `manifest.json: tagline is 96 characters (max 80)`.
+
+<Check
+  type="multi"
+  q="Which of these manifests would be refused? (Pick all that apply.)"
+  options={["`\"players\": { \"min\": 2, \"max\": 10 }`", "`\"id\": \"My Game\"`", "`\"buttons\": [\"Jump\", \"Dash\"]`", "`\"cover\": \"../cover.svg\"`", "`\"tagline\": \"Tap fast, win.\"`"]}
+  answer={[0, 1, 3]}
+  explain="Max players is 8; ids are lower-case letters, digits and dashes only; `..` is not a safe relative path. Two buttons and a short tagline are fine."
+/>
+</Step>
+
+<Step title="Design for a party: learn by playing">
+Wave 5 failed with real players: "too many rules, a tutorial nobody reads". The [instant pack design](gh:docs/superpowers/specs/2026-11-20-instant-pack-design.md) §5.0 wrote down the rules every later game follows:
+
+1. **One goal line** (the manifest `tagline`), shown big during the warm-up.
+2. **The screen shows the goal**: your target is in your colour; every score pops a "+N" where it happened.
+3. **Five safe seconds**: a live warm-up where you can move and press, and nothing hurts or scores.
+4. **Nothing hidden**: no secret multipliers or combos.
+5. **The button says what it does**: "Bark", "Throw", "Snap" — not "A".
+6. **Losing shows why.**
+7. **HUD**: a score strip and a timer pill, nothing else.
+
+<Callout kind="decision" title="D18 · Learn by playing, not by reading rules">
+Real play-tests showed that rules screens fail at parties. [Read the decision](/learn/decisions#d18-learn-by-playing-not-by-reading-rules).
+</Callout>
+
+<Check
+  q="A new game's pad shows buttons labelled `A` and `B`. Which rule does it break?"
+  options={["One goal line", "Five safe seconds", "The button says what it does", "Nothing hidden"]}
+  answer={2}
+  explain="Name the button after its action (`Throw`, `Bark`) so players learn the game from the pad itself."
+/>
+</Step>
+
+<Step title="Turn-based and co-op games">
+Two SDK features change how a game is designed.
+
+**Turn-based games** call `party.setTurn(activeId, { active, waiting })`. The active phone shows "Your turn" with the `active` layout; everyone else sees "*name*'s turn", dimmed. From [games/lob-squad/main.js](gh:games/lob-squad/main.js):
+
+```js
+if (world.phase === "play" && world.turn.activeId) party.setTurn(world.turn.activeId, { active: ACTIVE, waiting: WAITING });
+```
+
+Call it again whenever a player joins or leaves.
+
+**Co-op games** still give each player a score (their contribution) so they rank in a tournament, and put the team result in `summary`, a headline of at most 80 characters. From [games/cannon-crew/sim.js](gh:games/cannon-crew/sim.js):
+
+```js
+export function summary(world) {
+  if (world.outcome === "castle") return `Castle taken in ${formatTime(world.clock)}`;
+  return `Stage ${Math.min(STAGE_COUNT, world.stageIdx + 1)} of ${STAGE_COUNT}`;
+}
+// main.js: party.end({ scores: scores(), summary: summary(world) });
+```
+
+<Check
+  q="A co-op game wants a tournament to rank its players and also show “Town saved!”. What does it pass?"
+  options={["`party.end({ summary: \"Town saved!\" })`", "`party.end({ scores: { [id]: contribution }, summary: \"Town saved!\" })`", "`party.send(\"all\", { toast: \"Town saved!\" })`", "`party.end({ scores: { team: 1 } })`"]}
+  answer={1}
+  explain="Per-player contribution scores let a tournament rank people; `summary` carries the one-line team result."
+/>
+</Step>
+
+<Step title="Test a simulation in Node">
+[tests/js/sim.test.mjs](gh:tests/js/sim.test.mjs) tests Coin Clash's `sim.js` with no browser at all. Helpers at the top:
+
+```js
+const idle = () => new Map();
+const run = (world, seconds, inputsFn = idle) => {
+  const events = [];
+  for (let t = 0; t < seconds; t += STEP) events.push(...step(world, inputsFn(world)));
+  return events;
+};
+```
+
+It builds tiny custom levels (`BOX`, a walled room) and checks behaviour as sentences: "countdown freezes players, then the round starts", "stomping a player stuns them and knocks coins loose". The determinism test is the payoff of pure code plus a seed:
+
+```js
+test("same seed and inputs give the same world", () => {
+  const sim = () => {
+    const w = playing({ seed: 42 });
+    for (let i = 0; i < 4; i++) addPlayer(w, { id: `p${i}`, seat: i });
+    for (let s = 0; s < 600; s++) { /* scripted inputs for 10 seconds */ step(w, inputs); }
+    return JSON.stringify(ranking(w)) + JSON.stringify(/* rounded positions */);
+  };
+  assert.equal(sim(), sim());
+});
+```
+
+<Task id="run-sim-tests" title="Run the Coin Clash tests">
+In the app repo:
+
+```powershell
+node --import ./tests/js/register.mjs --test tests/js/sim.test.mjs
+```
+
+Read two test names and find the code in `sim.js` each one protects.
+</Task>
+
+<Check
+  q="Why can the determinism test run 10 seconds of game in a few milliseconds?"
+  options={["It uses a fast clock", "The simulation is pure: it just loops `step` with no rendering, no waiting and no browser", "It runs on the GPU", "It skips most steps"]}
+  answer={1}
+  explain="`step` is ordinary arithmetic on an object. 600 calls take almost no time when nothing waits for frames."
+/>
+</Step>
+
+<Step title="Tap Race: the plan and the small files">
+Now build your own. **Tap Race**: everyone mashes **Tap**; each tap moves your runner one step. First across the line gets the most points; after 30 seconds, whoever is furthest wins. About 120 lines. It has the same shape as [templates/starter/](gh:templates/starter/), the template Developer mode offers.
+
+Make a folder **outside the repo**, for example `C:\games\tap-race`, with five files. Start with the three small ones.
+
+**`manifest.json`**
+
+```json
+{
+  "id": "tap-race",
+  "name": "Tap Race",
+  "tagline": "Tap as fast as you can. First to the flag wins.",
+  "tags": ["party", "starter"],
+  "version": "1.0.0",
+  "sdk": "1",
+  "entry": "index.html",
+  "cover": "cover.svg",
+  "players": { "min": 1, "max": 8 },
+  "controller": { "layout": "gamepad", "stick": "none", "buttons": ["Tap"] }
+}
+```
+
+**`cover.svg`**
+
+```xml
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180">
+  <rect width="320" height="180" fill="#10131f"/>
+  <text x="160" y="105" font-size="44" text-anchor="middle" fill="#ffd23f" font-family="sans-serif">Tap Race</text>
+</svg>
+```
+
+**`index.html`**
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Tap Race</title>
+    <style>html, body { margin: 0; height: 100%; background: #10131f; overflow: hidden; } body { display: grid; place-items: center; }</style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>
+```
+
+<Task id="tap-race-files" title="Create the folder and three files">
+Create `C:\games\tap-race` and type `manifest.json`, `cover.svg` and `index.html` exactly as above.
+</Task>
+</Step>
+
+<Step title="Tap Race: sim.js">
+**`sim.js`** — pure: no DOM, no SDK, no clock.
+
+```js
+export const STEP = 1 / 60;
+export const TRACK = 60; // taps to the flag
+
+export function createRace({ countdown = 3, roundTime = 30 } = {}) {
+  return { phase: "countdown", timer: countdown, roundTime, runners: new Map(), finished: 0 };
+}
+
+export function addRunner(race, { id, seat = 0, name = "Player", color = "#fff" }) {
+  const r = race.runners.get(id);
+  if (r) return Object.assign(r, { name, color, active: true }); // a reconnect keeps its progress
+  race.runners.set(id, { id, seat, name, color, pos: 0, prevPos: 0, active: true, finishedAt: null });
+}
+
+export function setActive(race, id, active) {
+  const r = race.runners.get(id);
+  if (r) r.active = active;
+}
+
+/** `taps`: Map<id, presses this step>. Returns events. */
+export function step(race, taps, dt = STEP) {
+  const events = [];
+  for (const r of race.runners.values()) r.prevPos = r.pos;
+  if (race.phase === "countdown") {
+    race.timer -= dt;
+    if (race.timer <= 0) {
+      race.phase = "play";
+      race.timer = race.roundTime;
+      events.push({ type: "start" });
+    }
+    return events; // taps during the countdown are read and thrown away
+  }
+  if (race.phase !== "play") return events;
+  race.timer -= dt;
+  for (const r of race.runners.values()) {
+    if (!r.active || r.finishedAt !== null) continue;
+    r.pos = Math.min(TRACK, r.pos + (taps.get(r.id) ?? 0));
+    if (r.pos >= TRACK) {
+      r.finishedAt = race.roundTime - race.timer;
+      race.finished++;
+      events.push({ type: "finish", id: r.id });
+    }
+  }
+  const racing = [...race.runners.values()].some((r) => r.active && r.finishedAt === null);
+  if (race.timer <= 0 || (race.finished > 0 && !racing)) {
+    race.phase = "over";
+    events.push({ type: "end" });
+  }
+  return events;
+}
+
+/** Finishers first (faster is better), then by distance. `score` feeds party.end and drawResults. */
+export function ranking(race) {
+  const score = (r) => (r.finishedAt === null ? r.pos : TRACK + Math.round((race.roundTime - r.finishedAt) * 10));
+  return [...race.runners.values()]
+    .map((r) => ({ id: r.id, seat: r.seat, name: r.name, color: r.color, score: score(r) }))
+    .sort((a, b) => b.score - a.score || a.seat - b.seat);
+}
+```
+
+<Task id="tap-race-sim" title="Type sim.js">
+Type it rather than paste it. Notice where `prevPos` is set and why (the renderer will interpolate between `prevPos` and `pos`).
+</Task>
+
+<Check
+  q="A runner finishes 12.5 seconds into a 30-second race. What is their score?"
+  options={["12.5", "60", "235", "175"]}
+  answer={2}
+  explain="Finishers score `TRACK + round((roundTime − finishedAt) × 10)` = 60 + round(17.5 × 10) = 60 + 175 = 235. Finishing always beats any non-finisher (at most 60)."
+/>
+</Step>
+
+<Step title="Tap Race: main.js">
+**`main.js`** — the glue.
+
+```js
+import { Party } from "/sdk/screen-sdk.js";
+import { startLoop } from "../_kit/loop.js";
+import { drawResults } from "../_kit/results.js";
+import { Synth } from "../_kit/sfx.js";
+import { STEP, TRACK, addRunner, createRace, ranking, setActive, step } from "./sim.js";
+
+const W = 1920, H = 1080, RESULTS_SECONDS = 6;
+const party = await Party.connect();
+const canvas = document.getElementById("view");
+const ctx = canvas.getContext("2d");
+canvas.width = W;
+canvas.height = H;
+const fit = () => {
+  const s = Math.min(innerWidth / W, innerHeight / H);
+  canvas.style.width = `${W * s}px`;
+  canvas.style.height = `${H * s}px`;
+};
+addEventListener("resize", fit);
+fit();
+
+const sfx = new Synth();
+const race = createRace();
+const join = (p) => addRunner(race, p);
+for (const p of party.players) if (p.connected) join(p);
+party.on("join", join);
+party.on("reconnect", join);
+party.on("leave", (p) => setActive(race, p.id, false));
+party.on("volume", (v) => sfx.setVolume(v));
+party.setController({ type: "gamepad", stick: "none", buttons: ["Tap"] });
+party.ready();
+
+let resultsT = null;
+let ended = false;
+
+// Read every runner every step, even in the countdown: party.input() consumes presses, so presses
+// left unread would all land on the first step of the race.
+function readTaps() {
+  const taps = new Map();
+  for (const r of race.runners.values()) taps.set(r.id, party.input(r.id).pressed.Tap ?? 0);
+  return taps;
+}
+
+startLoop({
+  stepSeconds: STEP,
+  isPaused: () => party.paused,
+  step: (dt) => {
+    for (const e of step(race, readTaps(), dt)) {
+      if (e.type === "start") sfx.play("tick");
+      if (e.type === "finish") { sfx.play("coin"); party.send(e.id, { toast: "Finished!" }); }
+      if (e.type === "end") { sfx.play("win"); resultsT = 0; }
+    }
+    if (resultsT !== null && (resultsT += dt) >= RESULTS_SECONDS && !ended) {
+      ended = true;
+      party.end({ scores: Object.fromEntries(ranking(race).map((r) => [r.id, r.score])) });
+    }
+  },
+  render: (alpha) => {
+    ctx.fillStyle = "#10131f";
+    ctx.fillRect(0, 0, W, H);
+    const list = [...race.runners.values()];
+    const lane = (H - 200) / Math.max(1, list.length);
+    ctx.fillStyle = "#ffd23f";
+    ctx.fillRect(W - 160, 100, 8, H - 200); // the flag line
+    list.forEach((r, i) => {
+      const pos = r.prevPos + (r.pos - r.prevPos) * alpha; // interpolate
+      ctx.globalAlpha = r.active ? 1 : 0.35;
+      ctx.fillStyle = r.color;
+      ctx.beginPath();
+      ctx.arc(120 + (pos / TRACK) * (W - 300), 100 + lane * (i + 0.5), Math.min(40, lane / 3), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    });
+    ctx.fillStyle = "#fff";
+    ctx.font = "800 72px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(String(Math.max(0, Math.ceil(race.timer))), W / 2, 80); // countdown, then race clock
+    if (resultsT !== null) drawResults(ctx, { width: W, height: H, ranking: ranking(race), secondsLeft: RESULTS_SECONDS - resultsT });
+  },
+});
+```
+
+<Task id="tap-race-main" title="Type main.js">
+Type it, then find the three places where it follows a rule from this module: one read per step, interpolation with `alpha`, and `party.end` exactly once.
+</Task>
+
+<Check
+  q="Why does `readTaps` read every runner even during the countdown, when taps don't count?"
+  options={["To warm up the CPU", "Because unread presses pile up in the counter and would all land on the first step of the race", "The SDK requires one call per frame", "To measure ping"]}
+  answer={1}
+  explain="`party.input` returns presses since the last read. Skipping the countdown would let a player mash early and get a big jump at the start."
+/>
+</Step>
+
+<Step title="Tap Race: tests">
+**`sim.test.mjs`** — in the same folder.
+
+```js
+import test from "node:test";
+import assert from "node:assert/strict";
+import { STEP, TRACK, addRunner, createRace, ranking, step } from "./sim.js";
+
+const tap = (id, n = 1) => new Map([[id, n]]);
+const startedRace = () => {
+  const race = createRace({ countdown: STEP / 2 });
+  addRunner(race, { id: "a", seat: 0 });
+  addRunner(race, { id: "b", seat: 1 });
+  step(race, new Map()); // countdown over
+  return race;
+};
+
+test("taps in the countdown do nothing", () => {
+  const race = createRace();
+  addRunner(race, { id: "a" });
+  step(race, tap("a", 5));
+  assert.equal(race.runners.get("a").pos, 0);
+});
+
+test("each tap moves one step and the first finisher ranks first", () => {
+  const race = startedRace();
+  for (let i = 0; i < TRACK; i++) step(race, tap("a"));
+  assert.equal(race.runners.get("a").finishedAt !== null, true);
+  assert.deepEqual(ranking(race).map((r) => r.id), ["a", "b"]);
+});
+
+test("the race ends when the clock runs out", () => {
+  const race = startedRace();
+  const events = [];
+  for (let t = 0; t < 31; t += STEP) events.push(...step(race, new Map()));
+  assert.equal(race.phase, "over");
+  assert.ok(events.some((e) => e.type === "end"));
+});
+```
+
+<Task id="tap-race-tests" title="Run the tests">
+```powershell
+node --test C:\games\tap-race\sim.test.mjs
+```
+
+All three should pass. Then add a fourth: run the same scripted taps twice and compare `JSON.stringify(ranking(race))`.
+</Task>
+</Step>
+
+<Step title="Tap Race: load it into HotTake">
+<Task id="tap-race-load" title="Play your game">
+1. Start the host (`npm run dev`) and open the host screen.
+2. Press **O** › **Developer** › turn on **Developer mode**.
+3. Under **Dev folder**, paste `C:\games\tap-race` and press **Load**. If the manifest has a problem, the error appears under the game.
+4. Join with a phone (or the Test phone URL), pick **Tap Race**, play.
+5. Edit `main.js` (change a colour) and save. Within a second: "Reloaded Tap Race (rev 2)".
+6. Press `` ` `` (backtick) or **F2** for the debug dock: try **Bots › Add bots** with the `mash` behaviour, and **Perf › 0.25×** to see interpolation at work.
+</Task>
+
+<Check
+  q="You saved `main.js` and the game restarted by itself. Who noticed the change?"
+  options={["The browser's file watcher", "The host core, which polls dev folders once a second and tells the shell", "The game's own timer", "Your phone"]}
+  answer={1}
+  explain="`lib.rs` polls dev folders every second; on a change it sends `libraryChanged` and the shell restarts the game in place with the same players (Module 15)."
+/>
+</Step>
+
+<Step title="Push further">
+<Task id="break-the-loop" title="Break the loop">
+In a scratch copy of `loop.js`, set `MAX_STEPS_PER_FRAME = 1000` and add `while (performance.now() - t0 < 20) {}` (20 ms of busy work) inside Tap Race's `step`. What happens? Put it back, and explain the spiral of death in your own words.
+</Task>
+
+<Task id="tune-coin-clash" title="Tune Coin Clash">
+Set `coyote` and `buffer` to `0` in `games/coin-clash/sim.js`, run `npm run dev` and play. How does jumping feel? Run `npm test`: which tests break? Revert.
+</Task>
+
+<Task id="tap-race-boost" title="Add a rule">
+Give a 3-step boost every 10th tap. Put the rule in `sim.js` only, add an event `{ type: "boost" }`, play a sound for it in `main.js`, and test it.
+</Task>
+
+<Task id="tap-race-lower" title="Lower is better">
+Make Tap Race's score the finish time in tenths of a second and end with `party.end({ scores, lowerIsBetter: true })`. What must happen to runners who never finished?
+</Task>
+
+<Task id="tap-race-zip" title="Ship it">
+Zip the folder (with `manifest.json` at the top of the zip) and import it with **Import game (.zip)** in the Developer tab. Module 15 explains what the host checks.
+</Task>
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "In `startLoop`, what are the accumulator and `alpha`?", options: ["The accumulator counts frames; alpha is the frame rate", "The accumulator collects real elapsed time that fixed steps use up; alpha is how far the frame is between the last two simulated states", "The accumulator sums scores; alpha is the volume", "The accumulator stores input; alpha is the stick deadzone"], answer: 1, explain: "`acc += dt`, each step subtracts `stepSeconds`, and `alpha = acc / stepSeconds` (0–1) is used to interpolate drawn positions." },
+    { q: "Why is `dt` capped at 0.25 s?", options: ["To keep frame rates under 4 fps", "So a long stall (hidden tab, debugger) doesn't make the game simulate all the missed time at once", "Because phones send input every 250 ms", "To save battery"], answer: 1, explain: "After a stall the game simply loses the time instead of running hundreds of steps in one frame." },
+    { q: "What happens without `MAX_STEPS_PER_FRAME` on a slow laptop?", options: ["The game runs faster", "The spiral of death: each frame owes more steps than it can run, the backlog grows and the game freezes", "Rendering stops but physics continues", "Nothing changes"], answer: 1, explain: "The cap drops the backlog after 5 steps, so a slow machine gets slow motion instead of a frozen game." },
+    { q: "At most how often (in ms) does a paused game redraw?", type: "input", answer: ["200", "200 ms", "200ms"], placeholder: "milliseconds", explain: "`PAUSED_RENDER_MS = 200` (5 fps): enough for joins, resizes and overlays, while saving CPU and GPU." },
+    { q: "Which of these must `sim.js` never use? (Pick all that apply.)", type: "multi", options: ["The DOM", "`Math.random`", "`performance.now()`", "The SDK / network", "A seeded `world.random()`"], answer: [0, 1, 2, 3], explain: "Any of the first four makes the simulation impure: untestable in Node and not deterministic. The seeded generator is the allowed source of randomness." },
+    { q: "Why do coyote time and a jump buffer matter more on phones?", options: ["Phones have smaller screens", "Phone input arrives tens of milliseconds late, so presses often land just too early or just too late", "Phones can't send held buttons", "Phones run at 30 fps"], answer: 1, explain: "Coyote time forgives a press just after leaving a ledge; the buffer forgives a press just before landing. Latency makes both situations common." },
+    { q: "Why does `step` return events instead of playing sounds?", options: ["Sounds are too slow", "To keep the simulation pure: `main.js` and the renderer turn events into sound, particles and messages; tests inspect the list", "The SDK forbids sound in `sim.js`", "So events can be sent to phones directly"], answer: 1, explain: "The simulation's only outputs are the world and an event list. Everything with side effects lives outside." },
+    { q: "What goes wrong in this step code?", code: "step: (dt) => {\n  for (const p of players) {\n    const a = party.input(p.id);\n    const b = party.input(p.id);\n    if (b.pressed.Jump) jump(p);\n  }\n}", options: ["Jump fires twice per tap", "Jump never fires, because the first call consumed the presses", "Nothing; `input` is idempotent", "The stick is read twice as fast"], answer: 1, explain: "`input()` returns presses since the last read and resets that count. Read exactly once per step per player." },
+    { q: "Which are real manifest rules? (Pick all that apply.)", type: "multi", options: ["`id` is 2–40 characters of `a-z`, `0-9`, `-`", "`tagline` is at most 80 characters", "`players.max` is at most 8", "At most 6 buttons", "The cover must be a JPEG"], answer: [0, 1, 2], explain: "Buttons are capped at 4 and covers are SVG or PNG. The checks live in `validate` in `crates/host-core/src/manifest.rs`." },
+    { q: "A co-op game wants a tournament to rank its players and also show “Town saved!”. Which call is right?", options: ["`party.end({ summary: \"Town saved!\" })`", "`party.end({ scores: { [playerId]: contribution }, summary: \"Town saved!\" })`", "`party.end({ scores: { team: 100 } })`", "`party.send(\"all\", { toast: \"Town saved!\" })`"], answer: 1, explain: "Per-player contribution scores feed the tournament; `summary` (≤ 80 characters) is the team headline." },
+  ]}
+/>
+</Step>

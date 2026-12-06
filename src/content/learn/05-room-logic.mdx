@@ -1,0 +1,422 @@
+export const meta = { title: "Rooms and seats", description: "The pure logic at the heart of multiplayer: joining, the 60-second reconnect hold, colours, the leader and kicking.", module: 5, hours: 4, order: 5 };
+
+<Step title="Play the room first">
+Eight phones at a party. One locks its screen to answer a message. Should it lose its seat? For how long? What if a ninth friend walks in right then?
+
+Every one of those questions is answered by one file: [room.rs](gh:crates/host-core/src/room.rs), about 500 lines, half of them tests. Before reading it, **play with it**. This simulator runs the same rules. Join some phones, disconnect one, advance the clock, fill the room, kick someone:
+
+<RoomSim />
+
+The rest of this module explains, line by line, what you just watched.
+
+<Check
+  type="input"
+  q="In the simulator, how many seconds does a disconnected phone keep its seat?"
+  answer={["60", "60s", "60 s", "sixty", "60 seconds"]}
+  placeholder="seconds"
+  explain="`RECONNECT_HOLD` is 60 seconds. After that, the sweeper removes the player for good."
+/>
+</Step>
+
+<Step title="Pure logic, no I/O">
+The file's first line:
+
+```rust
+//! Room state: players, seats, join authentication and the reconnect hold. Pure logic, no I/O.
+```
+
+**I/O** means sockets, files, the clock, OS randomness. `room.rs` never opens a socket, never sleeps, never reads the clock by itself. When it needs the time, the caller passes it in:
+
+```rust
+pub fn disconnect(&mut self, id: &str, now: Instant) { … }
+pub fn sweep(&mut self, now: Instant) -> Vec<String> { … }
+```
+
+So a test can say "pretend 59 seconds passed" without waiting:
+
+```rust
+let t0 = Instant::now();
+r.disconnect(&a.player_id, t0);
+assert!(r.sweep(t0 + Duration::from_secs(59)).is_empty());
+```
+
+This pattern — decisions in plain functions on plain data, sockets and clocks pushed to the edges — is **"functional core, imperative shell"**. You'll meet it again in games (`sim.js` has no DOM). It's the most useful design habit in this codebase. The network code (Module 06) wraps a `Room` in a `Mutex` inside the `Hub` and calls these methods.
+
+<Check
+  q="Why does `sweep` take `now` as a parameter instead of calling `Instant::now()`?"
+  options={["`Instant::now()` isn't allowed in libraries", "So tests control time: the 59 s and 60 s boundaries are checked instantly, and the room stays pure", "To support pausing the game", "Because the hub owns the only clock"]}
+  answer={1}
+  explain="Pass time in. The room never touches a real clock, so it's trivially testable."
+/>
+</Step>
+
+<Step title="The data">
+```rust
+pub const MAX_PLAYERS: usize = 8;
+pub const RECONNECT_HOLD: Duration = Duration::from_secs(60);
+pub const NAME_MAX_CHARS: usize = 16;
+pub const COLORS: [&str; MAX_PLAYERS] =
+    ["#ff5d73", "#3ec1ff", "#ffd23f", "#7ee081", "#b18cff", "#c6f35b", "#ff7ad9", "#5ef2d6"];
+
+pub enum Path { WebSocket, WebRtc, Local }
+
+pub struct Player {
+    pub id: String,
+    pub seat: u8,
+    pub name: String,
+    pub connected: bool,
+    pub disconnected_at: Option<Instant>,
+    pub path: Path,
+    pub lan_phone: bool,
+    pub rtt_ms: Option<u32>,
+    pub epoch: u64,
+    pub color_override: Option<&'static str>,
+}
+
+pub struct Room {
+    pub code: String,
+    pub key: String,
+    players: Vec<Player>,
+}
+```
+
+- **`seat` 0–7** is the player's slot. The default colour is `COLORS[seat]`.
+- **`disconnected_at`** is `None` while connected and `Some(time)` once the phone drops. The hold is measured from it.
+- **`path`**: how input arrives — WebSocket, WebRTC, or `Local` (keyboard, gamepad or bot players on the laptop).
+- **`epoch`**: the id of the connection driving this player right now; it changes on every rejoin. Module 06 uses it to ignore stale connections.
+- **`players` is private**: outsiders read through `players()` / `player(id)` and change it only through methods that keep the rules.
+
+<Check
+  q="A player's phone just dropped. What is their `disconnected_at`?"
+  options={["`None`", "`Some(the time it dropped)`", "`0`", "The player is removed immediately"]}
+  answer={1}
+  explain="The player stays in the list with `connected = false` and the time recorded; the hold counts from it."
+/>
+</Step>
+
+<Step title="Two secrets: the code and the key">
+```rust
+/// 4 letters, skipping I and O so the code is easy to read off a TV.
+pub fn random_code() -> String {
+    const ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ";
+    let mut rng = rand::thread_rng();
+    (0..4).map(|_| ALPHABET[rng.gen_range(0..ALPHABET.len())] as char).collect()
+}
+
+/// 128 random bits as unpadded base64url (22 chars).
+pub fn random_key() -> String {
+    use base64::Engine;
+    let bytes: [u8; 16] = rand::thread_rng().gen();
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
+}
+```
+
+Two ways in, very different strength:
+
+| Secret | Size | How a phone gets it | Purpose |
+|---|---|---|---|
+| **Code** (`KXQB`) | 24⁴ ≈ 330,000 | Read off the TV and typed | "You can see the screen, so you're in the room" |
+| **Key** (22 chars) | 2¹²⁸ | Inside the QR code URL, after `#k=` | Unguessable |
+
+`I` and `O` are left out because they look like `1` and `0` on a TV across the room.
+
+<Check
+  q="Which credential is effectively unguessable?"
+  options={["The 4-letter room code", "The 22-character room key from the QR code", "The player's name", "The seat number"]}
+  answer={1}
+  explain="128 random bits. The code (about 330,000 combinations) is guessable by a script, so it gets extra protection."
+/>
+</Step>
+
+<Step title="Protecting the weak secret">
+A 4-letter code can be guessed by a script. Two defences, both outside `room.rs`:
+
+- The host limits failed joins per IP address: `MAX_FAILED_JOINS = 8` per 60 seconds in [hub.rs](gh:crates/host-core/src/hub.rs). After that, the phone gets `slow-down`.
+- The code changes on every kick (you'll see why below).
+
+The key sits in the URL **fragment** (`#k=…`). Browsers never send the fragment to the server in the HTTP request, so it doesn't appear in logs; the phone page reads it with JavaScript and sends it in its `hello`.
+
+<Check
+  type="multi"
+  q="What protects the room code against guessing? (Pick all that apply.)"
+  options={["A limit of 8 failed joins per IP per minute", "The code changes when someone is kicked", "The code is encrypted on the TV", "Codes skip I and O"]}
+  answer={[0, 1]}
+  explain="Skipping I and O is about readability, not security."
+/>
+</Step>
+
+<Step title="admit: the join decision">
+The most important function in the file:
+
+```rust
+pub fn admit(&mut self, req: JoinRequest, path: Path) -> Result<Admitted, Reject> {
+    if let Some(id) = req.player_id.as_deref() {
+        if let Some(p) = self.player_mut(id) {
+            p.connected = true;
+            p.disconnected_at = None;
+            p.path = path;
+            p.name = clean_name(&req.name, p.seat);
+            return Ok(Admitted { player_id: p.id.clone(), seat: p.seat, name: p.name.clone(), reconnected: true });
+        }
+    }
+    if !self.authorized(&req) {
+        return Err(Reject::BadKey);
+    }
+    if self.free_seat().is_none() {
+        // Full, but a seat held for someone who disconnected can go to a new player:
+        // the hold exists for reconnects, not to keep newcomers out.
+        let oldest_gone = self
+            .players
+            .iter()
+            .filter_map(|p| p.disconnected_at.map(|t| (t, p.id.clone())))
+            .min()
+            .map(|(_, id)| id);
+        if let Some(id) = oldest_gone {
+            self.remove(&id);
+        }
+    }
+    self.add(&req.name, path).ok_or(Reject::Full)
+}
+```
+
+`Reject` has three values, sent to the phone as short strings: `bad-key`, `full`, `slow-down` (decided in the hub).
+
+<Check
+  type="order"
+  q="Put `admit`'s checks in the order it makes them."
+  items={["Is this `playerId` still in the room? Then reconnect.", "Does the key or code match? If not, `BadKey`.", "No free seat? Evict the longest-disconnected player.", "Add the player to the lowest free seat (or `Full`)."]}
+  explain="Reconnect first (no key needed), then authorise, then make room, then add."
+/>
+</Step>
+
+<Step title="Three choices hidden in admit">
+1. **A reconnect needs no key.** The phone proved itself on its first join and got a random 72-bit `playerId`. Knowing that id *is* the proof. This matters after a kick, when the key changes.
+2. **The key or the code works.** `authorized()` compares `req.code.as_deref().map(|c| c.trim().eq_ignore_ascii_case(&self.code))`, so `" kxqb "` is fine — people type sloppily on phones.
+3. **A full room evicts the longest-gone player.** Otherwise eight phones that locked their screens would block a ninth, present player for a whole minute. `.min()` on `(Instant, String)` tuples picks the earliest time.
+
+<Callout kind="decision" title="D9 · Seats, the hold, and the leader">
+"The hold exists for reconnects, not to keep newcomers out." [Read the decision](/learn/decisions#d9-seats-a-60-second-reconnect-hold-and-the-leader).
+</Callout>
+
+<Check
+  q="The room is full. One player left 40 s ago, another 10 s ago. A newcomer with the key joins. Who loses their seat?"
+  options={["The one who left 10 s ago", "The one who left 40 s ago", "Nobody — the newcomer gets `full`", "The player in seat 7"]}
+  answer={1}
+  explain="The earliest `disconnected_at` is evicted. The 10-second leaver keeps their hold."
+/>
+</Step>
+
+<Step title="Names from phones">
+```rust
+pub fn clean_name(raw: &str, seat: u8) -> String {
+    let name: String = raw.trim().chars().filter(|c| !c.is_control()).take(NAME_MAX_CHARS).collect();
+    if name.is_empty() { format!("Player {}", seat + 1) } else { name }
+}
+```
+
+Trim spaces, drop control characters (newlines, tabs), cap at 16 *characters* — not bytes, so an emoji or an accented letter counts as one — and fall back to "Player 3". **Never trust text from a phone.**
+
+<Check
+  type="input"
+  q={'A phone in seat 2 sends a name made only of spaces. What name does it get?'}
+  answer={["Player 3", "player 3"]}
+  placeholder="a name"
+  explain="Trimmed to empty, so the default `Player {seat + 1}` = Player 3."
+/>
+</Step>
+
+<Step title="The hold and the sweeper">
+When a phone's connection ends, the host calls `disconnect(id, now)`: `connected = false`, `disconnected_at = Some(now)`. The player **stays in the list**, keeping seat, colour and name. Games get a `leave` event and can keep the character waiting.
+
+Once a second, a background task in [lib.rs](gh:crates/host-core/src/lib.rs) calls `sweep`:
+
+```rust
+pub fn sweep(&mut self, now: Instant) -> Vec<String> {
+    let expired: Vec<String> = self
+        .players
+        .iter()
+        .filter(|p| p.disconnected_at.is_some_and(|t| now.duration_since(t) >= RECONNECT_HOLD))
+        .map(|p| p.id.clone())
+        .collect();
+    self.players.retain(|p| !expired.contains(&p.id));
+    expired
+}
+```
+
+After 60 seconds the player is gone. Their old `playerId` matches nobody, so a late reconnect falls through to the key check — test `hold_expiry_frees_the_seat` asserts "expired id needs the key again".
+
+Why 60 s? Long enough to unlock a phone, come back from another app or re-find the Wi-Fi; short enough that someone who left the party doesn't keep a seat all evening.
+
+<Check
+  q="A phone comes back 75 seconds after dropping, with its old `playerId` but no key. What happens?"
+  options={["It reconnects to its old seat", "It's rejected with `bad-key`: the id was swept, so it needs the key or code again", "It gets `full`", "It gets a new seat automatically"]}
+  answer={1}
+  explain="After the hold, the player is gone; an unknown id falls through to `authorized()`."
+/>
+</Step>
+
+<Step title="Seats and colours">
+**Seats.** `free_seat()` returns the lowest seat nobody uses:
+
+```rust
+fn free_seat(&self) -> Option<u8> {
+    (0..MAX_PLAYERS as u8).find(|s| self.players.iter().all(|p| p.seat != *s))
+}
+```
+
+`add` pushes the player and re-sorts by seat, so `players()` is always in seat order. `move_seat` only moves to a free, in-range seat.
+
+**Colours.** Each seat has a colour, but players can pick another palette colour in the lobby (`color_override`). Puzzle: Ann (seat 0) picks seat 2's yellow; then Cal joins on seat 2. Two yellows! `resolve_color_clash` fixes it after every add or move:
+
+```rust
+fn resolve_color_clash(&mut self, id: &str) {
+    let Some(mine) = self.player(id).map(|p| p.color()) else { return };
+    if self.players.iter().all(|p| p.id == id || p.color() != mine) {
+        return;                         // nobody else has my colour: done
+    }
+    let free = COLORS.iter().find(|c| self.players.iter().all(|p| p.color() != **c));
+    if let (Some(c), Some(p)) = (free, self.player_mut(id)) {
+        p.color_override = Some(c);     // newcomer/mover takes the first unused colour
+    }
+}
+```
+
+Rule: whoever *already had* the colour keeps it; the newcomer moves. `set_color` refuses a colour someone else uses, or one outside the palette.
+
+<Check
+  q="Ann (seat 0) picked seat 2's yellow. Cal joins and gets seat 2. What colour does Cal get?"
+  options={["Yellow — it's seat 2's colour", "The first palette colour nobody uses: here `COLORS[0]`, which Ann gave up", "A random colour", "Ann's colour changes back"]}
+  answer={1}
+  explain="Ann keeps yellow. Cal takes the first free palette colour — seat 0's red, free since Ann switched."
+/>
+</Step>
+
+<Step title="The leader is computed, not stored">
+One phone drives the menus (start a game, restart, quit):
+
+```rust
+/// The "VIP" who may start games from their phone: the connected phone player in the lowest seat.
+pub fn vip(&self) -> Option<&str> {
+    self.players.iter().find(|p| p.connected && p.path != Path::Local).map(|p| p.id.as_str())
+}
+```
+
+`players` is sorted by seat, so `find` returns the lowest. Keyboard and bot players (`Local`) can't lead — they have no phone. If the leader's phone drops, leadership moves to the next connected phone automatically, because `vip()` is *computed* every time, not stored. Nothing can get out of sync.
+
+<Check
+  q="Seat 0 is a keyboard player, seat 1 a disconnected phone, seat 2 a connected phone. Who leads?"
+  options={["Seat 0", "Seat 1", "Seat 2", "Nobody"]}
+  answer={2}
+  explain="Local players never lead, and disconnected players are skipped."
+/>
+</Step>
+
+<Step title="Kicking rotates the credentials">
+A kicked phone knows the key (from the QR) and the code. If they stayed the same, it could rejoin instantly. So a kick changes both. In [hub.rs](gh:crates/host-core/src/hub.rs):
+
+```rust
+pub fn kick(&self, player_id: &str) -> bool {
+    self.close_phone(player_id, "kicked");
+    let mut room = self.room.lock().unwrap();
+    let removed = room.remove(player_id);
+    if removed {
+        room.rotate_credentials();
+    }
+    removed
+}
+```
+
+and in `room.rs`:
+
+```rust
+pub fn rotate_credentials(&mut self) {
+    self.key = random_key();
+    let old = std::mem::take(&mut self.code);
+    self.code = loop {
+        let c = random_code();
+        if c != old { break c; }
+    };
+}
+```
+
+The `loop` guarantees the new code differs ("guaranteed" beats "very likely"). Everyone else keeps reconnecting by `playerId`, which needs neither secret. The TV shows the new QR code for new arrivals.
+
+<Check
+  type="multi"
+  q="After a kick, which still work? (Pick all that apply.)"
+  options={["The kicked phone rejoining with the old key", "Another player reconnecting with their `playerId`", "A new friend scanning the new QR code", "Typing the old room code"]}
+  answer={[1, 2]}
+  explain="Old key and old code are dead. Existing players reconnect by id; newcomers use the new QR or code."
+/>
+</Step>
+
+<Step title="The tests are the specification">
+Scroll to `mod tests`. Each test name is a sentence stating a rule:
+
+| Test | Rule it pins down |
+|---|---|
+| `admits_with_key_or_code_and_rejects_otherwise` | Key works, code works (any case, spaces), anything else is `BadKey` |
+| `ninth_player_is_rejected_full` | Seats 0–7 fill in order; the ninth gets `Full` |
+| `full_room_gives_the_longest_disconnected_seat_to_a_newcomer` | Eviction picks the earliest leaver |
+| `reconnect_within_hold_keeps_seat_without_key` | At 59 s the seat is held; reconnect keeps it |
+| `hold_expiry_frees_the_seat` | At 60 s the player is swept; old id needs the key |
+| `newcomer_never_shares_a_colour_with_an_override` | Colour clash resolution on join |
+| `vip_is_lowest_connected_phone_player` | Local players never lead; leadership moves on disconnect |
+| `code_and_key_shapes` | 4 letters without I/O; key is 22 chars |
+
+When you change room behaviour, change or add a test first. If you can't phrase the rule as a test name, the rule isn't clear yet.
+
+<Task id="run-room-tests" title="Run the room tests">
+```powershell
+cargo test -p host-core room
+cargo test -p host-core room::tests::reconnect_within_hold_keeps_seat_without_key -- --nocapture
+```
+</Task>
+
+<Task id="rotation-test" title="Write a test: the old key dies on rotation">
+Add inside `mod tests` in `room.rs`, then run the tests:
+
+```rust
+#[test]
+fn rotated_credentials_refuse_the_old_key_and_code() {
+    let mut r = room();
+    let a = r.admit(req("A"), Path::WebSocket).unwrap();
+    let old_code = r.code.clone();
+    r.rotate_credentials();
+    // Old key ("secretkey") and old code no longer admit a newcomer.
+    assert_eq!(r.admit(req("B"), Path::WebSocket), Err(Reject::BadKey));
+    let by_old_code = JoinRequest { name: "C".into(), player_id: None, key: None, code: Some(old_code) };
+    assert_eq!(r.admit(by_old_code, Path::WebSocket), Err(Reject::BadKey));
+    // But the existing player still reconnects by id.
+    let back = JoinRequest { name: "A".into(), player_id: Some(a.player_id), key: None, code: None };
+    assert!(r.admit(back, Path::WebSocket).unwrap().reconnected);
+}
+```
+</Task>
+
+<Task id="change-a-rule" title="Change a rule, then revert">
+Make the hold 10 seconds instead of 60. Which tests fail, and why do some still pass? Then revert. Bonus: what happens if a *connected* player's id is used by a second phone? (Hint: the hub closes the first connection as `"replaced"`; the id is 72 random bits kept in `sessionStorage`, never in a URL.)
+</Task>
+
+<Check
+  q="Why do the test names read like sentences?"
+  options={["Rust requires it", "Each name states one rule, so the test list doubles as the specification", "To make them longer", "So they sort alphabetically"]}
+  answer={1}
+  explain="If you can't phrase a rule as a test name, the rule isn't clear yet."
+/>
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "Why does `sweep` take `now` as a parameter?", options: ["For speed", "So tests (and callers) control time, and the room stays pure logic", "Because `Instant` can't be created inside a struct", "To support multiple time zones"], answer: 1, explain: "A test checks the 59 s and 60 s boundaries instantly." },
+    { q: "A phone sends `hello` with a `playerId` still in the room, and no key. What happens?", options: ["`bad-key`", "It reconnects to the same seat; knowing the id is the proof", "It gets a new seat", "`full`"], answer: 1, explain: "Reconnect is checked first and needs no key." },
+    { q: "Which two credentials can admit a new player? (Pick both.)", type: "multi", options: ["The 128-bit room key from the QR code", "The 4-letter room code read off the TV", "The player's name", "The seat number"], answer: [0, 1], explain: "The code is weak (~330,000 options), so it's rate-limited and rotated on kick." },
+    { q: "Full room; one player left 40 s ago, one 10 s ago. A newcomer with the key joins. Whose seat goes?", options: ["The 10 s leaver's", "The 40 s leaver's", "Nobody's — `full`", "Seat 0's"], answer: 1, explain: "The earliest `disconnected_at` is evicted." },
+    { q: "Why are I and O missing from room codes?", options: ["They're vowels", "They look like 1 and 0 when read off a TV", "Base64 can't encode them", "To shorten the alphabet for security"], answer: 1, explain: "Readability across a room." },
+    { q: "Seats: 0 keyboard player, 1 disconnected phone, 2 connected phone. Who leads?", type: "input", answer: ["2", "seat 2", "the phone in seat 2", "seat two"], placeholder: "a seat", explain: "Local players never lead; disconnected phones are skipped." },
+    { q: "What changes when a player is kicked? (Pick all that apply.)", type: "multi", options: ["The kicked player is removed", "The room key is replaced", "The room code is replaced", "Every other player must rejoin with the new key"], answer: [0, 1, 2], explain: "Others reconnect by `playerId`, which needs neither secret." },
+    { q: "Ann (seat 0) picked seat 2's colour. Cal joins on seat 2. What colour does Cal get?", options: ["Seat 2's colour", "The first palette colour nobody uses (here seat 0's, which Ann gave up)", "Ann's old colour is swapped back to her", "A random colour"], answer: 1, explain: "Whoever had the colour keeps it; the newcomer takes the first free one." },
+  ]}
+/>
+</Step>

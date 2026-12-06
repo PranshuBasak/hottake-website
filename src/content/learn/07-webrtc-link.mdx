@@ -1,0 +1,462 @@
+export const meta = { title: "The WebRTC link", description: "How a phone upgrades from its WebSocket to an unreliable WebRTC data channel, falls back the instant it breaks, and tries again — plus the SCTP bug that needed a patched dependency.", module: 7, hours: 4, order: 7 };
+
+<Step title="Upgrade, don't wait">
+A phone joins. From the moment it gets `welcome`, its input already flows — over the WebSocket. Then, quietly, it tries to open a faster path: a WebRTC data channel that's **unordered** and **never retransmits**.
+
+When the faster path opens, input moves onto it. When it breaks, input moves back the same instant, and the phone tries again later. Step through the whole life of the link:
+
+<RtcUpgrade />
+
+The rest of this module is the code behind each of those states, in [rtc.rs](gh:crates/host-core/src/rtc.rs), the `RtcOffer` branch of [phone.rs](gh:crates/host-core/src/phone.rs), [net.js](gh:web/controller/net.js) and [rtc-retry.js](gh:web/controller/rtc-retry.js).
+
+<Check
+  q="A phone has just received `welcome` and its WebRTC offer is still in flight. What carries its input right now?"
+  options={["Nothing — input waits for WebRTC", "The WebSocket", "A TURN relay", "HTTP polling"]}
+  answer={1}
+  explain="Input never waits for WebRTC. The WebSocket carries it from `welcome` until the data channel opens."
+/>
+</Step>
+
+<Step title="The handshake at a glance">
+```text
+Phone (net.js)                                   Host (phone.rs + rtc.rs)
+──────────────                                   ────────────────────────
+welcome received
+startRtc():
+  new RTCPeerConnection({iceServers})
+  createDataChannel("input", negotiated id 1,
+                    unordered, 0 retransmits)
+  createOffer → setLocalDescription
+  wait for ICE gathering (≤1.5 s LAN / 3 s online)
+  WS: {"t":"rtcOffer","sdp":…}  ─────────────────▶ rtc::answer(offer, lan_ips, ice_servers, …)
+                                                   SettingEngine: UDP 47810–47899, IPv4 only,
+                                                                  only LAN IPs
+                                                   create the same channel (id 1)
+                                                   setRemoteDescription(offer)
+                                                   createAnswer → setLocalDescription
+                                                   wait for gathering (≤3 s)
+  WS: {"t":"rtcAnswer","sdp":…} ◀───────────────── local_description().sdp
+setRemoteDescription(answer)
+         ICE checks ⇄ DTLS handshake ⇄ SCTP association (over UDP)
+dc.onopen: path = "rtc"                          on_open: room path = WebRtc, publish_shell
+sendPacket() now uses the data channel           on_message → on_packet() (same as WebSocket)
+```
+
+**The WebSocket is the signalling channel.** No extra server: the offer and answer are two JSON messages on the socket the phone already has.
+
+<Callout kind="decision" title="D1 · Local-first">
+Sharing an origin with the phone page lets a plain WebSocket carry the handshake. [The decision](/learn/decisions#d1-local-first-the-laptop-is-the-server).
+</Callout>
+
+<Check
+  type="order"
+  q="Put the WebRTC handshake in order."
+  items={["Phone creates the offer and gathers its candidates", "Phone sends `rtcOffer` over the WebSocket", "Host sets the remote description and creates an answer", "Host sends `rtcAnswer` over the WebSocket", "ICE, DTLS and SCTP connect over UDP and the channel opens"]}
+  explain="The phone offers, the host answers, both over the WebSocket; then the UDP path comes up."
+/>
+</Step>
+
+<Step title="The phone makes the offer">
+`startRtc()` in [net.js](gh:web/controller/net.js):
+
+```js
+async startRtc() {
+  if (typeof RTCPeerConnection === "undefined") return;
+  this.teardownRtc();
+  try {
+    const pc = new RTCPeerConnection({ iceServers: this.iceServers ?? ICE_SERVERS });
+    const dc = pc.createDataChannel("input", { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 });
+    dc.binaryType = "arraybuffer";
+    dc.onopen = () => {
+      if (this.dc !== dc) return;
+      this.path = "rtc";
+      this.relay = false;
+      this.samples = [];
+      this.rtcRetry.opened();
+      this.setStatus(this.status);
+      this.detectRelay(pc);
+    };
+    dc.onclose = () => { if (this.dc !== dc) return; this.lostRtc(); };
+    dc.onmessage = (ev) => this.onBinary(ev.data);
+    // A channel can still say "open" after ICE has dropped; fall back to the WebSocket at once.
+    pc.addEventListener("connectionstatechange", () => {
+      if (this.pc === pc && ["disconnected", "failed", "closed"].includes(pc.connectionState)) this.lostRtc();
+    });
+    this.pc = pc;
+    this.dc = dc;
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise((resolve) => { /* resolve when gathering completes, or after ICE_GATHER_TIMEOUT_MS */ });
+    if (this.pc === pc && this.ws?.readyState === WebSocket.OPEN) {
+      this.ws.send(JSON.stringify({ t: "rtcOffer", sdp: pc.localDescription.sdp }));
+      this.rtcRetry.offered();
+    }
+  } catch {
+    this.lostRtc();
+  }
+}
+```
+
+<Check
+  q="Some in-app browsers have no `RTCPeerConnection`. What happens on those phones?"
+  options={["The page shows an error", "`startRtc` returns at once and the phone simply stays on the WebSocket", "The host refuses the phone", "Input is sent over HTTP instead"]}
+  answer={1}
+  explain="The first line checks for `RTCPeerConnection`. Without it the phone stays on the WebSocket — slower, but it still plays."
+/>
+</Step>
+
+<Step title="Reading startRtc line by line">
+- **`if (this.dc !== dc) return;`** appears in every callback. If a newer attempt has replaced this one, old callbacks must do nothing. It's the browser-side twin of the host's epoch check (Module 06).
+- **`this.samples = []`** — ping samples measured over the WebSocket don't describe the new path, so round-trip measurement restarts.
+- **`connectionstatechange`** — the data channel can keep saying "open" for a while after the network path has died. Watching the peer connection's state catches that immediately.
+- **Waiting for ICE gathering** before sending the offer is **non-trickle ICE** (Module 03): every candidate goes in one SDP. The wait is capped at 1.5 s on the LAN and 3 s online (`ICE_GATHER_TIMEOUT_MS`), because STUN needs a round trip to the internet.
+- **`ICE_SERVERS`** is `[]` on the LAN and `[{ urls: "stun:stun.cloudflare.com:3478" }]` when the page came over HTTPS (online). If the host's `welcome` carried `iceServers` (STUN plus TURN credentials), those win.
+
+<Check
+  q="Why does every callback in `startRtc` start with `if (this.dc !== dc) return;`?"
+  options={["To save battery", "So callbacks from an old, replaced attempt do nothing", "Because `dc` may be null", "To make the code shorter"]}
+  answer={1}
+  explain="After a retry, the old channel's late `onclose` must not tear down the new link. Same idea as the host's `is_current` epoch check."
+/>
+</Step>
+
+<Step title="Where the host listens: the SettingEngine">
+```rust
+pub const UDP_PORT_MIN: u16 = 47810;
+pub const UDP_PORT_MAX: u16 = 47899;
+
+let mut se = SettingEngine::default();
+se.set_udp_network(UDPNetwork::Ephemeral(
+    EphemeralUDP::new(UDP_PORT_MIN, UDP_PORT_MAX).context("udp port range")?,
+));
+se.set_network_types(vec![NetworkType::Udp4]);
+se.set_ip_filter(Box::new(move |ip: IpAddr| match ip {
+    IpAddr::V4(v4) => lan_ips.is_empty() || lan_ips.contains(&v4),
+    IpAddr::V6(_) => false,
+}));
+```
+
+- **A fixed port range (47810–47899).** By default WebRTC picks random UDP ports, which a firewall rule can't name. A known range means one Windows firewall rule covers every phone (Module 13). 90 ports is plenty for 8 phones and reconnects.
+- **UDP over IPv4 only.** No TCP candidates (that would bring head-of-line blocking back) and no IPv6 (home LANs vary wildly in IPv6 support; IPv4 always works).
+- **IP filter.** Only offer candidates on the addresses `pick_lan` chose. Without it the host would advertise WSL, Docker and VPN addresses, and ICE would waste time trying them. An empty list (loopback-only test mode) allows any address.
+
+<Callout kind="decision" title="D3 · WebRTC ends in Rust">
+A browser WebView would hide host candidates behind random `uuid.local` names and random ports. Rust advertises the real LAN address on known ports. [The decision](/learn/decisions#d3-rust-for-the-host-core).
+</Callout>
+
+<Check
+  type="multi"
+  q="What does the SettingEngine set up? (Pick all that apply.)"
+  options={["UDP ports from a fixed range, 47810–47899", "IPv4 UDP candidates only", "Only the LAN addresses `pick_lan` chose", "TCP candidates as a backup"]}
+  answer={[0, 1, 2]}
+  explain="TCP candidates are deliberately left out: they would bring back the head-of-line blocking WebRTC is meant to avoid."
+/>
+</Step>
+
+<Step title="ICE servers: LAN versus online">
+```rust
+let config = RTCConfiguration {
+    ice_servers: ice_servers.into_iter().map(|s| RTCIceServer {
+        urls: s.urls,
+        username: s.username.unwrap_or_default(),
+        credential: s.credential.unwrap_or_default(),
+    }).collect(),
+    ..Default::default()
+};
+```
+
+On the LAN the list is **empty** — host candidates are enough. Online, `phone.rs` passes `hub.online.host_ice_servers()` (STUN, plus TURN when configured), so the host can find its public address or use a relay.
+
+The browser gets a slightly different list. Both lists **drop server URLs on port 53**: they time out in browsers and, without trickle ICE, a timeout delays the whole link (see `browser_usable` in [online.rs](gh:crates/host-core/src/online.rs)). The host's list (`host_usable`) also **drops TCP/TLS TURN**: the Rust stack relays over UDP only, while phones behind strict firewalls may still use TCP TURN.
+
+<Callout kind="decision" title="D11 · STUN and TURN for online play">
+[How online phones reach the laptop](/learn/decisions#d11-online-play-through-cloudflare-tunnel-stun-and-turn).
+</Callout>
+
+<Check
+  q="A phone and the laptop are on the same Wi-Fi. Which ICE servers does the host use?"
+  options={["Cloudflare STUN only", "STUN and TURN", "None — host candidates are enough", "Google's public STUN"]}
+  answer={2}
+  explain="On the LAN the list is empty. STUN and TURN only matter when the phone joined over the internet."
+/>
+</Step>
+
+<Step title="Negotiate: the same channel on both sides">
+```rust
+let dc = pc.create_data_channel("input", Some(RTCDataChannelInit {
+    ordered: Some(false),
+    max_retransmits: Some(0),
+    negotiated: Some(INPUT_CHANNEL_ID),     // 1
+    ..Default::default()
+})).await?;
+```
+
+- **Same options as the phone.** With `negotiated: true`, both sides create channel id 1 with matching settings themselves — no in-band "open channel" message, so the channel is usable as soon as the connection is up.
+- **`on_data`** (wired next) is `on_packet` from `phone.rs`, wrapped in a closure. A packet over WebRTC goes through the *exact same* validation, epoch check and forwarding as one over the WebSocket. One code path, two transports.
+
+<Check
+  q="What does `negotiated: true, id: 1` save, compared with a normal data channel?"
+  options={["Encryption", "The in-band channel-open handshake — both sides create channel 1 themselves", "The SDP offer", "The ICE checks"]}
+  answer={1}
+  explain="Both sides already agree on id 1 and its settings, so no extra message is needed before input can flow."
+/>
+</Step>
+
+<Step title="Weak references and the answer">
+```rust
+let weak_dc: Weak<RTCDataChannel> = Arc::downgrade(&dc);
+dc.on_message(Box::new(move |msg: DataChannelMessage| {
+    let reply = on_data(&msg.data);
+    let weak_dc = weak_dc.clone();
+    Box::pin(async move {
+        if let (Some(bytes), Some(dc)) = (reply, weak_dc.upgrade()) {
+            let _ = dc.send(&Bytes::from(bytes)).await;
+        }
+    })
+}));
+```
+
+The channel's own callback needs the channel, to send the ping echo. If the closure held a strong `Arc`, the channel would own a callback that owns the channel — a **reference cycle** that's never freed. A `Weak` breaks the cycle; `upgrade()` returns `None` once the channel is gone.
+
+Then the classic answerer sequence:
+
+```rust
+pc.set_remote_description(RTCSessionDescription::offer(offer_sdp)?).await?;
+let answer = pc.create_answer(None).await?;
+let mut gathered = pc.gathering_complete_promise().await;
+pc.set_local_description(answer).await?;
+// Host candidates gather in milliseconds; never let a stuck gather block the phone's session.
+let _ = tokio::time::timeout(GATHER_TIMEOUT, gathered.recv()).await;
+let local = pc.local_description().await.context("no local description")?;
+Ok((dc, local.sdp))
+```
+
+`gathering_complete_promise()` is taken *before* `set_local_description` (which starts gathering), so completion can't be missed. The 3 s `GATHER_TIMEOUT` means a stuck STUN server delays the answer, never the phone's whole session — this `.await` runs inside the phone's task, which also handles its WebSocket.
+
+<Check
+  q="Why does the message callback hold a `Weak` reference to the channel instead of an `Arc`?"
+  options={["`Weak` is faster to send with", "An `Arc` would create a cycle (channel → callback → channel) that is never freed", "Data channels can't be cloned", "To allow two channels"]}
+  answer={1}
+  explain="A `Weak` doesn't keep the channel alive. When the channel is dropped, `upgrade()` returns `None` and the callback does nothing."
+/>
+</Step>
+
+<Step title="Close on error">
+```rust
+match negotiate(&pc, offer_sdp, on_open, on_closed, on_data).await {
+    Ok((dc, sdp)) => Ok((RtcLink { pc, _input: dc }, sdp)),
+    Err(e) => {
+        // Without close() webrtc-rs keeps its tasks and UDP ports alive.
+        let _ = pc.close().await;
+        Err(e)
+    }
+}
+```
+
+A failed negotiation must release its UDP port, or a few dozen bad offers would exhaust the 90-port range. The normal end of a session does the same: `handle_phone`'s cleanup calls `link.close().await`, and a new offer from the same phone closes the old link first (`if let Some(old) = link.take() { old.close().await; }`).
+
+If `rtc::answer` fails, the host just logs "webrtc answer failed; phone stays on websocket" and carries on.
+
+<Check
+  type="input"
+  q="How many UDP ports does the host's WebRTC range (47810–47899) contain?"
+  answer={["90"]}
+  placeholder="a number"
+  explain="47899 − 47810 + 1 = 90. Plenty for 8 phones and reconnects — as long as failed and finished links release theirs with `close()`."
+/>
+</Step>
+
+<Step title="Path switching on the host">
+The `RtcOffer` branch in `phone.rs` gives `rtc::answer` three callbacks:
+
+```rust
+// on_open: the data channel works
+Arc::new(move || {
+    if hub_open.is_current(&id_open, conn_id) {
+        hub_open.room.lock().unwrap().set_path(&id_open, Path::WebRtc);
+        hub_open.publish_shell();
+    }
+}),
+// on_closed: failed / closed / disconnected
+Arc::new(move || {
+    let mut room = hub_closed.room.lock().unwrap();
+    if room.player(&id_closed).is_some_and(|p| p.connected && p.path == Path::WebRtc && p.epoch == conn_id) {
+        room.set_path(&id_closed, Path::WebSocket);
+        drop(room);
+        hub_closed.publish_shell();
+    }
+}),
+// on_data: every packet → on_packet (validation, epoch check, forward)
+Arc::new(move |buf: &[u8]| on_packet(&hub_data, &id_data, seat, conn_id, &invalid_rtc, buf)),
+```
+
+The path is only **reported** (the host screen shows it in the Network tab), but the guards still matter. `on_closed` only downgrades if the player is connected, currently on WebRTC, and **this connection is still the player's epoch** — otherwise a late "closed" from an old connection would mark a fresh link as WebSocket.
+
+Note `drop(room)` before `publish_shell()`: publishing locks the room again, and a `std` mutex can't be locked twice by the same thread.
+
+<Check
+  q="Why is there a `drop(room)` before `publish_shell()` in `on_closed`?"
+  options={["To free memory early", "`publish_shell` locks the room again; locking a std mutex twice on one thread would deadlock", "Rust requires it before every function call", "To let other phones join"]}
+  answer={1}
+  explain="`room_view()` inside `publish_shell` takes the room lock. Holding it already would hang the thread."
+/>
+</Step>
+
+<Step title="Falling back: sendPacket and lostRtc">
+Sending always picks the best open path:
+
+```js
+sendPacket(bytes) {
+  if (this.dc?.readyState === "open") {
+    try { this.dc.send(bytes); return; } catch { /* fall through to websocket */ }
+  }
+  if (this.ws?.readyState === WebSocket.OPEN && this.status === "online") this.ws.send(bytes);
+}
+```
+
+When the link is lost, `lostRtc()` tears it down — so `this.dc` is `null` and the very next packet goes over the WebSocket — and asks the retry helper to schedule another attempt:
+
+```js
+lostRtc() {
+  this.teardownRtc();
+  this.setStatus(this.status);
+  this.rtcRetry.lost();
+}
+```
+
+<Callout kind="decision" title="D6 · Unreliable channel, WebSocket fallback">
+Input is a state re-sent every 16 ms, so a lost packet costs 16 ms while a retransmit would cost a stall. [The decision](/learn/decisions#d6-input-over-an-unreliable-unordered-webrtc-data-channel-websocket-as-fallback).
+</Callout>
+
+<Check
+  q="A phone's WebRTC link drops mid-game. Where does its next input packet go?"
+  options={["Nowhere until WebRTC reconnects", "Over the WebSocket, straight away", "It's queued and sent in a burst later", "Through a TURN relay"]}
+  answer={1}
+  explain="`lostRtc()` tears down the channel, so `sendPacket` finds no open data channel and uses the WebSocket. At most a packet or two is lost."
+/>
+</Step>
+
+<Step title="Trying again: rtc-retry">
+[rtc-retry.js](gh:web/controller/rtc-retry.js) is a small, separately tested state machine. Its comment says why it exists: *"Without this a phone stayed on the slower WebSocket path for the rest of the session after any hiccup."*
+
+```js
+export const RTC_RETRY_DELAYS_MS = [1000, 2000, 5000, 10000, 20000];
+export const RTC_OPEN_TIMEOUT_MS = 10000;
+```
+
+| Call | When | Effect |
+|---|---|---|
+| `lost()` | link closed, failed, or never opened | schedule one retry after 1, 2, 5, 10, then 20 s (growing **backoff**) |
+| `offered()` | an offer was sent | arm a 10 s watchdog: if the channel hasn't opened by then, treat it as `lost()` |
+| `opened()` | channel opened | clear the watchdog and reset the backoff to 1 s |
+| `cancel()` | the WebSocket itself closed | stop everything; the WebSocket's reconnect restarts WebRTC after `welcome` |
+
+`canRetry()` only allows a retry while the phone is online and its WebSocket is open. The timers are injected (`setTimer`, `clearTimer`), so [rtc-retry.test.mjs](gh:tests/js/rtc-retry.test.mjs) drives time by hand — the same "pass the clock in" idea as `room.sweep(now)`.
+
+**Is it a relay?** `detectRelay(pc)` reads `pc.getStats()`, finds the selected candidate pair and checks whether either end is a `relay` candidate; the phone then shows `WebRTC relay`. Informational only, wrapped in `try/catch` because stats formats vary between browsers.
+
+<Check
+  q="The link is lost three times in a row, with no successful open in between. How long after the third loss is the next retry?"
+  options={["1 s", "5 s", "10 s", "20 s"]}
+  answer={1}
+  explain="Each `lost()` uses the next delay: 1 s after the first loss, 2 s after the second, 5 s after the third (then 10 s, then 20 s for every loss after). A successful open resets it to 1 s."
+/>
+</Step>
+
+<Step title="War story: rising ping">
+After a few minutes of play, phones' ping crept from ~20 ms to 250 ms and more — and then the link failed and the phone fell back to the WebSocket. The cause was three layers down, in **SCTP**, the protocol that carries data-channel messages.
+
+On an unreliable channel, a sender that gives up on a packet tells the receiver "stop waiting for everything up to number N" with a **FORWARD-TSN** chunk (TSN = transmission sequence number). Chrome's SCTP implementation (dcSCTP) bundles that chunk together with DATA chunks in one packet.
+
+The Rust crate `webrtc-sctp` 0.17.3 parsed the FORWARD-TSN chunk against *the rest of the whole packet* instead of the chunk's own declared length. Any FORWARD-TSN followed by another chunk failed with "chunk too short", and the **whole packet was dropped** — including the input bundled with it. The host never learned which packets Chrome had abandoned, its list of gaps grew, Chrome's sender slowed down, and latency climbed.
+
+<Check
+  q="What actually caused the rising ping?"
+  options={["Wi-Fi interference", "A parser bug: a FORWARD-TSN bundled with DATA made the whole packet fail to parse and get dropped", "Too many phones", "The 16 ms send loop"]}
+  answer={1}
+  explain="The symptom (latency) was far from the cause (a length check in a chunk parser). Measure over minutes, not seconds."
+/>
+</Step>
+
+<Step title="The fix: a small, documented patch">
+The fix ([HOTTAKE-PATCH.md](gh:vendor/webrtc-sctp/HOTTAKE-PATCH.md)):
+
+- copy the crate into `vendor/webrtc-sctp/`;
+- fix `ChunkForwardTsn::unmarshal` to read the chunk by its declared length (and still reject truncated chunks);
+- add tests (`hottake_forward_tsn_tests`);
+- tell Cargo to use the copy, in the root [Cargo.toml](gh:Cargo.toml):
+
+```toml
+# webrtc-sctp 0.17.3 with a FORWARD-TSN parsing fix (see vendor/webrtc-sctp/HOTTAKE-PATCH.md).
+[patch.crates-io]
+webrtc-sctp = { path = "vendor/webrtc-sctp" }
+```
+
+`[patch.crates-io]` replaces a crate **everywhere in the dependency tree**, even though HotTake never depends on `webrtc-sctp` directly (it comes in through `webrtc`). And `webrtc = "=0.17.3"` in [host-core's Cargo.toml](gh:crates/host-core/Cargo.toml) pins the exact version, so the patch always matches. The patch note ends with the exit plan: *"Drop this patch when an upstream release contains an equivalent fix."*
+
+<Callout kind="decision" title="D17 · Patch a dependency instead of waiting">
+A small, documented, tested patch with an exit plan beats waiting. [The decision](/learn/decisions#d17-patch-a-dependency-instead-of-waiting).
+</Callout>
+
+<Check
+  type="multi"
+  q="Which are part of how HotTake applies the SCTP fix? (Pick all that apply.)"
+  options={["A copy of the crate in `vendor/webrtc-sctp/`", "`[patch.crates-io]` in the root Cargo.toml", "`webrtc` pinned to exactly 0.17.3", "A fork of Chrome"]}
+  answer={[0, 1, 2]}
+  explain="Vendor, patch, pin — and a note saying when to drop it."
+/>
+</Step>
+
+<Step title="Try it: watch the link">
+<Task id="path-and-ping" title="See your path and ping">
+Run `npm run dev`, join from a real phone, start Coin Clash, and press **F3** on the host screen (Options › Network with the connection table). Note the path (`rtc` or `ws`) and ping.
+</Task>
+
+<Task id="force-websocket" title="Force the WebSocket path and compare">
+The phone uses the WebSocket whenever `RTCPeerConnection` is missing. In Firefox on the laptop, open `about:config`, set `media.peerconnection.enabled` to `false`, then open the test phone URL from `npm run dev`. The Network tab shows that player on `ws`. Compare its ping with a Chrome or Edge test phone on `rtc`. (On loopback both are tiny; the real difference shows on a busy Wi-Fi with a real phone.) Set the preference back to `true` afterwards.
+</Task>
+
+<Task id="webrtc-internals" title="Read webrtc-internals">
+Open `edge://webrtc-internals` (or `chrome://webrtc-internals`) in one tab and the test phone URL in another. Join. Find the offer and answer SDPs (the `a=candidate:` lines — which IPs and ports does the host offer?), the data channel `input` and its settings, and the selected candidate pair with its round-trip time. Check the host's port is between 47810 and 47899.
+</Task>
+
+<Task id="watch-udp-ports" title="Watch the UDP ports">
+While a phone is connected over WebRTC:
+
+```powershell
+Get-NetUDPEndpoint | Where-Object { $_.LocalPort -ge 47810 -and $_.LocalPort -le 47899 } | Select-Object LocalAddress, LocalPort
+```
+
+Reload the phone page a few times and run it again. Do old ports disappear? (They should: `link.close()`.)
+</Task>
+</Step>
+
+<Step title="Try it: the retry tests and the patch">
+<Task id="retry-tests" title="Run the retry tests">
+```powershell
+node --import ./tests/js/register.mjs --test tests/js/rtc-retry.test.mjs
+```
+
+Write down, from the tests, what happens after three losses in a row, and after a loss followed by a successful open.
+</Task>
+
+<Task id="read-the-patch" title="Read the patch">
+Open `vendor/webrtc-sctp/src/chunk/chunk_forward_tsn.rs`, find `unmarshal` and the `hottake_forward_tsn_tests` module. Explain in two sentences what the bug was.
+</Task>
+
+Further reading: [WebRTC for the Curious](https://webrtcforthecurious.com/) ("Connecting" and "Data Communication"), [MDN: createDataChannel](https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/createDataChannel), [webrtc-rs](https://github.com/webrtc-rs/webrtc), and [the Cargo Book on `[patch]`](https://doc.rust-lang.org/cargo/reference/overriding-dependencies.html).
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "Who makes the WebRTC offer, and how does it reach the other side?", options: ["The host, over a STUN server", "The phone, as an `rtcOffer` JSON message on its existing WebSocket", "The phone, over HTTP POST", "The host screen, over its MessagePort"], answer: 1, explain: "`startRtc` in `net.js` makes the offer; the host answers with `rtcAnswer` on the same socket. No extra signalling server." },
+    { q: "Which UDP port range does the host use for WebRTC?", type: "input", answer: ["47810-47899", "47810–47899", "47810 to 47899", "47810 - 47899"], placeholder: "first-last", explain: "47810–47899: a fixed range so a single firewall rule can allow it, and the host advertises predictable ports." },
+    { q: "What would go wrong without the IP filter in `rtc.rs`?", options: ["Nothing", "The host would advertise WSL, Docker and VPN addresses, and ICE would waste time on paths phones can't reach", "Phones couldn't use IPv4", "The data channel would become reliable"], answer: 1, explain: "The filter keeps candidates to the LAN addresses `pick_lan` chose (IPv4 only)." },
+    { q: "What is non-trickle ICE?", options: ["Sending candidates one by one as they're found", "Waiting until all candidates are gathered and sending them inside one SDP", "Skipping ICE on the LAN", "Using only TURN"], answer: 1, explain: "The phone waits up to 1.5 s (LAN) or 3 s (online) before sending its offer; the host waits up to 3 s (`GATHER_TIMEOUT`) before its answer." },
+    { q: "Why does `rtc.rs` call `pc.close()` when negotiation fails?", options: ["To send an error to the phone", "Without it webrtc-rs keeps its tasks and UDP port alive, and repeated failures would leak ports from the 90-port range", "To retry automatically", "Because Rust requires it"], answer: 1, explain: "Every failed or finished link must release its port." },
+    { q: "Put what happens after a mid-game WebRTC drop in order.", type: "order", items: ["`connectionstatechange` or `dc.onclose` fires", "`lostRtc()` tears down the link", "The next input packet goes over the WebSocket", "`rtc-retry` schedules a new offer after 1 s", "A new channel opens, input moves back and the backoff resets"], explain: "Fall back immediately, retry with backoff, reset on success." },
+    { q: "What's the bug in this version of `on_closed`?", code: "Arc::new(move || {\n    let mut room = hub_closed.room.lock().unwrap();\n    if room.player(&id_closed).is_some_and(|p| p.connected) {\n        room.set_path(&id_closed, Path::WebSocket);\n        drop(room);\n        hub_closed.publish_shell();\n    }\n}),", options: ["It never publishes", "It doesn't check `p.epoch == conn_id` (or that the path is WebRTC), so a late close from an old connection can mark a fresh link as WebSocket", "It should lock `phones` first", "`drop(room)` is in the wrong place"], answer: 1, explain: "The real code checks connected, path == WebRtc and epoch == conn_id before downgrading." },
+    { q: "Which statements about the FORWARD-TSN bug are true? (Pick all that apply.)", type: "multi", options: ["Chrome bundles FORWARD-TSN with DATA chunks", "webrtc-sctp 0.17.3 measured the chunk against the rest of the packet instead of its own length", "The whole packet was dropped, input included", "It was fixed by switching to TCP"], answer: [0, 1, 2], explain: "The fix is a vendored, tested `ChunkForwardTsn::unmarshal` applied with `[patch.crates-io]` — not TCP, which would bring head-of-line blocking back." },
+  ]}
+/>
+</Step>

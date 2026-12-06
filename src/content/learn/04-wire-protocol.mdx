@@ -1,0 +1,422 @@
+export const meta = { title: "The wire protocol", description: "Ten bytes of input and a handful of JSON messages: byte layouts, press counters, Serde enums and golden vectors.", module: 4, hours: 4, order: 4 };
+
+<Step title="Two kinds of message">
+Your thumb moves the stick sixty times a second. Your name is sent once. Should they travel the same way?
+
+HotTake says no:
+
+| Kind | Format | How often | Transport | Example |
+|---|---|---|---|---|
+| **Input and ping** | Fixed-size binary | Every 16 ms per phone while a control is held | WebRTC data channel, else WebSocket binary frames | stick + buttons |
+| **Everything else** | JSON text with a `"t"` tag | A few per second at most | WebSocket text frames | join, lobby, layout, game messages |
+
+An earlier laggy prototype sent a JSON message for every `touchmove` event. Binary packets are tiny, fixed-size, and trivially validated by their length.
+
+Both formats are defined twice, in two files that **must stay identical**: Rust's [protocol.rs](gh:crates/host-core/src/protocol.rs) and JavaScript's [codec.js](gh:web/shared/codec.js). Both start with the same comment block describing the formats.
+
+<Callout kind="decision" title="D7 · Binary for input, JSON for the rest">
+[Read the decision](/learn/decisions#d7-a-tiny-binary-codec-for-input-json-for-everything-else).
+</Callout>
+
+<Check
+  q="Which of these travels as a fixed-size binary packet?"
+  options={["A player's name when joining", "The controller layout for a game", "The current stick position and buttons", "A game's \"you scored!\" message"]}
+  answer={2}
+  explain="Only input and pings are binary. Everything else is JSON on the WebSocket."
+/>
+</Step>
+
+<Step title="Bytes, little-endian and signed bytes">
+A **byte** (`u8`) holds 0–255. Bigger numbers need several bytes: `u16` (two bytes, 0–65535) for the sequence number, `f64` (eight bytes, a JavaScript number) for the ping timestamp.
+
+**Endianness** is the order those bytes go in. **Little-endian** puts the *least* significant byte first: `0x1234` (4660) is written `34 12`. Every HotTake multi-byte field is little-endian — the `true` in `dv.setUint16(1, seq, true)`, and `to_le_bytes()` / `from_le_bytes()` in Rust.
+
+An **i8** is a *signed* byte: −128 to 127. The same 8 bits mean different numbers depending on how you read them. `1000 0001` is 129 as a `u8` and −127 as an `i8` (two's complement). That's why you'll see `0x81` in the tests where the stick is fully left.
+
+<Check
+  type="input"
+  q="How is `0x1234` written on the wire, little-endian? (Two hex bytes.)"
+  answer={["34 12", "0x34 0x12", "3412", "34,12", "34 12."]}
+  placeholder="e.g. AB CD"
+  explain="Least significant byte first: `34`, then `12`."
+/>
+</Step>
+
+<Step title="Build a packet">
+Here's the type-2 input packet: 10 bytes, phone → host.
+
+| Offset | Size | Field | Notes |
+|---|---|---|---|
+| 0 | u8 | type = `2` | `PKT_INPUT` |
+| 1 | u16 LE | seq | incremented on every send |
+| 3 | u8 | buttons | bit *i* set = button *i* held (up to 4) |
+| 4 | i8 | stick x | −127 … 127 |
+| 5 | i8 | stick y | −127 … 127 |
+| 6–9 | 4 × u8 | press counters | one per button, wrapping |
+
+Press buttons, move the stick and tap to bump the counters — watch which bytes change:
+
+<PacketBuilder />
+
+**Twin input (type 3, 12 bytes)** is the same with a second stick at offsets 6–7 (`x2`, `y2`) and the counters moved to 8–11. Night Siege's twin-stick pad uses it. It was added *without* changing type 2, so every older game and phone kept working.
+
+**Ping (type 1, 11 bytes)**: type, u16 seq, f64 `sentAtMs`. The host doesn't look inside — it echoes the bytes back, and the phone subtracts `sentAtMs` from the current time to get the round-trip time.
+
+<Check
+  type="input"
+  q="Switch the visual to the twin stick. How many bytes is the phone's packet now?"
+  answer={["12", "twelve"]}
+  placeholder="a number"
+  explain="Type 3: the second stick adds two bytes, and the counters move to offsets 8–11."
+/>
+</Step>
+
+<Step title="The host adds the seat">
+Before forwarding to the host screen, the host inserts **one byte, the seat number**, right after the type byte:
+
+```text
+phone:  [2][seq lo][seq hi][buttons][x][y][p0][p1][p2][p3]            10 bytes
+shell:  [2][seat][seq lo][seq hi][buttons][x][y][p0][p1][p2][p3]      11 bytes
+```
+
+The phone never sends its seat. The host knows which connection a packet came from, and it never trusts a phone to say who it is. (Twin input: 12 bytes from the phone, 13 to the shell.)
+
+<Check
+  q="Why doesn't the phone include its own seat number in the packet?"
+  options={["To save one byte", "The host knows the connection's seat; trusting a phone's claim would let it inject input as another player", "Phones don't know their seat", "The game assigns seats"]}
+  answer={1}
+  explain="Seats are decided by the host only. The connection *is* the identity."
+/>
+</Step>
+
+<Step title="Rust: one struct, two formats">
+```rust
+pub const PKT_PING: u8 = 1;
+pub const PKT_INPUT: u8 = 2;
+pub const PING_LEN: usize = 11;
+pub const INPUT_LEN: usize = 10;
+pub const PKT_INPUT2: u8 = 3;
+pub const INPUT2_LEN: usize = 12;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct InputPacket {
+    pub seq: u16,
+    pub buttons: u8,
+    pub stick_x: i8,
+    pub stick_y: i8,
+    /// Second (aim/look) stick; `Some` makes this a type-3 packet.
+    pub stick2: Option<(i8, i8)>,
+    pub presses: [u8; 4],
+}
+```
+
+`stick2: Option<(i8, i8)>` is "maybe a second stick". `None` → type 2, `Some` → type 3.
+
+**Decoding** checks the type *and* the length together:
+
+```rust
+pub fn decode(buf: &[u8]) -> Option<Self> {
+    let stick2 = match (buf.first(), buf.len()) {
+        (Some(&PKT_INPUT), INPUT_LEN) => None,
+        (Some(&PKT_INPUT2), INPUT2_LEN) => Some((buf[6] as i8, buf[7] as i8)),
+        _ => return None,
+    };
+    let p = if stick2.is_some() { 8 } else { 6 };
+    Some(Self {
+        seq: u16::from_le_bytes([buf[1], buf[2]]),
+        buttons: buf[3],
+        stick_x: buf[4] as i8,
+        stick_y: buf[5] as i8,
+        stick2,
+        presses: [buf[p], buf[p + 1], buf[p + 2], buf[p + 3]],
+    })
+}
+```
+
+- `buf.first()` is `None` for an empty buffer — no panic on `buf[0]`.
+- After the length check, indexing like `buf[11]` is safe: the match guarantees the length.
+- `buf[4] as i8` reinterprets the bits: `0x81` becomes −127.
+- It returns `Option`, never panics. A phone can send garbage; the host shrugs it off.
+
+<Check
+  q="Why does `decode` check the type byte and the length in the same `match`?"
+  options={["It's faster", "So a type-2 byte with 12 bytes (or type 3 with 10) is rejected before any indexing", "Rust requires tuples in match", "To support pings"]}
+  answer={1}
+  explain="Every later `buf[n]` is safe only because the length was already proven to match the type."
+/>
+</Step>
+
+<Step title="Rust: classify and shell_frame">
+Every incoming binary message goes through `classify`:
+
+```rust
+pub fn classify(buf: &[u8]) -> Packet {
+    match buf.first() {
+        Some(&PKT_PING) if buf.len() == PING_LEN => Packet::Ping,
+        Some(&PKT_INPUT) | Some(&PKT_INPUT2) => InputPacket::decode(buf).map_or(Packet::Invalid, Packet::Input),
+        _ => Packet::Invalid,
+    }
+}
+```
+
+The phone session (Module 06) acts on the answer: `Ping` → echo it, `Input` → forward it, `Invalid` → count it (too many and the phone is disconnected).
+
+Adding the seat for the shell:
+
+```rust
+pub fn shell_frame(&self, seat: u8) -> Vec<u8> {
+    let enc = self.encode();
+    let mut out = Vec::with_capacity(enc.len() + 1);
+    out.push(enc[0]);           // type
+    out.push(seat);             // inserted
+    out.extend_from_slice(&enc[1..]);
+    out
+}
+```
+
+<Check
+  q="What does `classify` return for an 11-byte buffer whose first byte is 3?"
+  options={["`Packet::Ping`", "`Packet::Input` with a twin stick", "`Packet::Invalid`", "It panics"]}
+  answer={2}
+  explain="Type 3 must be exactly 12 bytes, so `decode` returns `None` and `map_or` gives `Invalid`."
+/>
+</Step>
+
+<Step title="JavaScript: codec.js">
+`codec.js` uses a `DataView` to write numbers of any size and endianness into a byte buffer:
+
+```js
+/** Map an analog axis in [-1, 1] to a signed byte in [-127, 127]. */
+export function axisToI8(v) {
+  if (!Number.isFinite(v)) return 0;
+  return Math.max(-127, Math.min(127, Math.round(v * 127)));
+}
+
+export function encodeInput({ seq, buttons, x, y, x2, y2, presses }) {
+  if (typeof x2 === "number" || typeof y2 === "number") {
+    // … type 3, 12 bytes
+  }
+  const buf = new Uint8Array(INPUT_LEN);
+  const dv = new DataView(buf.buffer);
+  dv.setUint8(0, PKT_INPUT);
+  dv.setUint16(1, seq & 0xffff, true);      // true = little-endian
+  dv.setUint8(3, buttons & 0xff);
+  dv.setInt8(4, axisToI8(x));
+  dv.setInt8(5, axisToI8(y));
+  for (let i = 0; i < MAX_BUTTONS; i++) dv.setUint8(6 + i, (presses[i] ?? 0) & 0xff);
+  return buf;
+}
+```
+
+- **−127, not −128.** The axis is symmetric: full left and full right are the same size.
+- **`Number.isFinite` guard.** A `NaN` from a touch calculation becomes 0, never garbage.
+- **`& 0xffff` and `& 0xff`** keep values in range so they *wrap* instead of throwing: sequence 65539 is sent as 3; counter 257 as 1.
+- The decoder `decodeShellInput` divides by 127, so the game sees the stick back in `[-1, 1]`.
+
+<Check
+  type="input"
+  q="What is `axisToI8(0.5)`?"
+  answer={["64"]}
+  placeholder="a number"
+  explain="`Math.round(0.5 × 127)` = `Math.round(63.5)` = 64."
+/>
+</Step>
+
+<Step title="Press counters: a tap is never lost">
+Why not just send "button held: yes/no"? Two problems:
+
+1. **Lost packets.** On an unreliable channel, the one packet that said "Jump is down" may be lost.
+2. **Short taps.** A 30 ms tap can start and end between two game steps. A game reading "held" once per step never sees it.
+
+So each button also has a **counter**. Every press adds 1 (`PadState.press` in [pad.js](gh:web/controller/pad.js): `this.presses[i] = (this.presses[i] + 1) & 0xff`), and every packet carries the current counters. Any later packet that arrives shows the count went up — even if the press packet was lost, even if the button is already released.
+
+Try to lose a tap. Drop packets, tap faster than the game ticks:
+
+<PressCounters />
+
+<Check
+  q="In the visual, a quick tap starts and ends between two ticks, and the packet showing it held is lost. What does the counter approach report on the next tick?"
+  options={["Nothing — the tap is lost", "One press, because the next packet's counter is one higher", "Two presses", "A held button"]}
+  answer={1}
+  explain="The counter only goes up. Whichever packet arrives next carries the new count."
+/>
+</Step>
+
+<Step title="Counters back into presses">
+The SDK turns counters into "presses since you last asked", in `InputTracker.read` in [screen-sdk.js](gh:web/sdk/screen-sdk.js):
+
+```js
+let delta = (r.c[i] - this.lastRead[i]) & 0xff;
+if (delta > 128) delta = 0; // went backwards: counter reset
+buttons[label] = held;
+if (delta > 0) pressed[label] = delta;
+// …
+this.lastRead = [...r.c];
+```
+
+- `(now − before) & 0xff` handles wraparound: from 255 to 1 is `(1 − 255) & 0xff` = 2 presses. Correct.
+- A delta over 128 means the counter went *backwards* (a phone reloaded and started from 0). Treat it as zero rather than reporting ~250 phantom presses.
+- `read()` updates `lastRead`, so each press is reported **once**. That's why a game calls `party.input(id)` exactly once per step per player.
+
+<Callout kind="decision" title="D8 · Press counters">
+[So a tap is never lost](/learn/decisions#d8-press-counters-so-a-tap-is-never-lost).
+</Callout>
+
+<Check
+  type="input"
+  q="A counter goes from 254 to 2 between two reads. How many presses does the SDK report?"
+  answer={["4", "four"]}
+  placeholder="a number"
+  explain="`(2 − 254) & 0xff = 4`: presses 255, 0, 1, 2."
+/>
+</Step>
+
+<Step title="JSON messages and Serde tagged enums">
+Control messages are JSON objects whose `"t"` field says what they are. Rust models each direction as an enum:
+
+```rust
+#[derive(Debug, Deserialize, PartialEq)]
+#[serde(tag = "t", rename_all = "camelCase")]
+pub enum PhoneIn {
+    #[serde(rename_all = "camelCase")]
+    Hello { name: String, player_id: Option<String>, key: Option<String>, code: Option<String> },
+    RtcOffer { sdp: String },
+    Rtt { ms: u32 },
+    Msg { data: Value },
+    Start,
+    Pause,
+    Menu { action: String },
+    Nav { key: String },
+}
+```
+
+[Serde](https://serde.rs/) does the conversion:
+
+- `tag = "t"` — an **internally tagged** enum: the variant name goes in a field called `t`, next to the variant's own fields.
+- `rename_all = "camelCase"` on the enum renames *variants* (`RtcOffer` → `"rtcOffer"`); on a variant it renames *fields* (`player_id` → `"playerId"`).
+
+So `{"t":"hello","name":"Ann","playerId":"p1","key":null,"code":"ABCD"}` becomes `PhoneIn::Hello { name: "Ann", player_id: Some("p1"), key: None, code: Some("ABCD") }`. An unknown `t`, a missing field or a wrong type fails to parse, and the host counts it as invalid. The test `phone_hello_parses_camel_case` checks exactly this.
+
+<Check
+  q={'A phone sends `{"t":"rtc_offer","sdp":"…"}`. What happens?'}
+  options={["It parses as `RtcOffer`", "It fails to parse: the tag must be `rtcOffer`, so it's counted as invalid", "Serde guesses the closest variant", "The host crashes"]}
+  answer={1}
+  explain={'`rename_all = "camelCase"` makes the expected tag `rtcOffer`. Unknown tags are rejected.'}
+/>
+</Step>
+
+<Step title="The four message enums">
+| Enum | Direction | Examples of `t` |
+|---|---|---|
+| `PhoneIn` | phone → host | `hello`, `rtcOffer`, `rtt`, `msg`, `start`, `pause`, `menu`, `nav` |
+| `PhoneOut` | host → phone | `welcome`, `reject`, `rtcAnswer`, `lobby`, `msg` |
+| `ShellIn` | host screen → host | `setLayout`, `send`, `phase`, `select`, `addLocal`, `kick`, `rename`, `setOnline`, … |
+| `ShellOut` | host → host screen | `room`, `msg`, `startRequest`, `phoneAction`, `libraryChanged`, … |
+
+What you'll see in DevTools:
+
+```json
+{"t":"welcome","playerId":"pQ2x…","seat":0,"color":"#ff5d73","name":"Ann","code":"KXQB"}
+{"t":"lobby","phase":"playing","game":"coin-clash","selected":"coin-clash","vip":true,
+ "layout":{"type":"gamepad","stick":"dpad","buttons":["Jump","Dash"]},"pausedBy":null,
+ "tournament":false,"tournamentCard":null,"vibrate":true,"name":"Ann","color":"#ff5d73"}
+{"t":"startRequest","playerId":"pQ2x…"}
+```
+
+Two Serde touches in `PhoneOut::Welcome`: `#[serde(skip_serializing_if = "Vec::is_empty")]` leaves `iceServers` out entirely on the LAN, and `Option` fields become `null`.
+
+Note `Msg { data: Value }`: `serde_json::Value` is "any JSON". Game messages are opaque to the host — it forwards them without understanding them, because each game defines its own shapes.
+
+<Check
+  q="Why is `PhoneIn::Msg`'s payload a `serde_json::Value` instead of a typed struct?"
+  options={["It's faster to parse", "Each game defines its own message shapes; the host just forwards them", "Serde can't derive structs for messages", "To save memory"]}
+  answer={1}
+  explain="The platform stays engine- and game-agnostic: it never needs to understand a game's messages."
+/>
+</Step>
+
+<Step title="Golden vectors keep two codecs in lockstep">
+The Rust and JS codecs are written separately. What stops them drifting apart? **Golden vectors**: fixed byte sequences written into *both* test suites.
+
+Rust, at the bottom of `protocol.rs`:
+
+```rust
+#[test]
+fn input_round_trips() {
+    let p = InputPacket { seq: 0x1234, buttons: 0b0101, stick_x: -127, stick_y: 127, stick2: None, presses: [1, 2, 255, 0] };
+    let bytes = p.encode();
+    assert_eq!(bytes, vec![2, 0x34, 0x12, 5, 0x81, 0x7f, 1, 2, 255, 0]);
+    assert_eq!(InputPacket::decode(&bytes), Some(p));
+}
+```
+
+JavaScript, in [codec.test.mjs](gh:tests/js/codec.test.mjs):
+
+```js
+// Same golden bytes as crates/host-core/src/protocol.rs tests — keeps JS and Rust in lockstep.
+test("input encoding matches the Rust golden vector", () => {
+  const bytes = encodeInput({ seq: 0x1234, buttons: 0b0101, x: -1, y: 1, presses: [1, 2, 255, 0] });
+  assert.deepEqual([...bytes], [2, 0x34, 0x12, 5, 0x81, 0x7f, 1, 2, 255, 0]);
+});
+```
+
+Change one codec and not the other, and one suite fails. The same idea covers the shell frame (`[2, 5, 7, 0, 1, 3, 0xfd, 4, 0, 0, 0]` appears in both) and the twin-stick packet.
+
+<Task id="run-codec-tests" title="Run both suites' codec tests">
+```powershell
+cargo test -p host-core protocol
+node --import ./tests/js/register.mjs --test tests/js/codec.test.mjs
+```
+
+Then, in a scratch copy of `codec.test.mjs`, change one golden byte, run it, and read the failure. Restore it.
+</Task>
+
+<Check
+  q="What bug do golden vectors prevent here?"
+  options={["Slow tests", "The hand-written Rust and JS codecs drifting apart (a moved field, a changed length or byte order)", "Packet loss", "Wrong player names"]}
+  answer={1}
+  explain="The same bytes are asserted on both sides, so any mismatch fails a test."
+/>
+</Step>
+
+<Step title="Your turn: decode and design">
+<Task id="decode-by-hand" title="Decode a shell frame by hand">
+A shell frame arrives: `03 02 0A 00 01 00 7F 81 40 05 00 00 00`. Fill in: type, seat, seq, which buttons are held, stick x and y (as numbers in [−1, 1]), x2, y2, press counters. Check yourself:
+
+```powershell
+node --import ./tests/js/register.mjs -e "import('/shared/codec.js').then(c => console.log(c.decodeShellInput(new Uint8Array([3,2,10,0,1,0,127,129,64,5,0,0,0]))))"
+```
+</Task>
+
+<Task id="new-golden-vector" title="Write a new golden vector">
+Packet: `seq = 300`, the first two buttons held (bits 0 and 1), stick `x = 0`, `y = -0.5`, presses `[0, 7, 0, 0]`. Work out the 10 bytes on paper (hint: −0.5 × 127 = −63.5, and JavaScript's `Math.round(-63.5)` is −63, which is `0xC1` as an unsigned byte). The answer is `02 2C 01 03 00 C1 00 07 00 00`. Add a Rust test to `protocol.rs` and a JS test to `codec.test.mjs` with the same bytes (Rust: `stick_y: -63`). Run both.
+</Task>
+
+<Task id="add-a-field" title="Thought experiment: add a field">
+A game needs a tilt angle from the phone. List every place that must change: a new packet type and length in `protocol.rs` and `codec.js`, `decode`, `classify`, the `shell_frame` length, `decodeShellInput`, the golden tests on both sides, `PadState.snapshot` in `pad.js`, the SDK's `InputTracker` / `input()` result, and the comment headers. Why is adding a *new type* safer than growing type 2?
+</Task>
+
+<Check
+  q="In that shell frame, the bytes after the buttons are `00 7F 81 40`. What are stick y and x2, as numbers in [−1, 1]?"
+  options={["y = 1, x2 = −1", "y = −1, x2 = 1", "y = 0, x2 = 1", "y = 127, x2 = 129"]}
+  answer={0}
+  explain="Stick x is `00` (0). `0x7F` = 127 → 1 is stick y. `0x81` as `i8` is −127 → −1 is x2. `0x40` = 64 → about 0.5 is y2."
+/>
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "How many bytes is a type-2 input packet, and what's in byte 3?", options: ["10; the button bitmask", "10; the sequence number", "11; the seat", "12; stick y"], answer: 0, explain: "Byte 3: bit *i* set = button *i* held." },
+    { q: "Write `0x1234` as it appears on the wire.", type: "input", answer: ["34 12", "3412", "0x34 0x12", "34,12"], placeholder: "two hex bytes", explain: "Little-endian: least significant byte first." },
+    { q: "What is `axisToI8(-1)`, and as which unsigned byte does it appear in a packet?", options: ["−128, `0x80`", "−127, `0x81`", "−1, `0xFF`", "0, `0x00`"], answer: 1, explain: "The axis is symmetric (±127); −127 in two's complement is `0x81` (129)." },
+    { q: "Why does the host add the seat instead of letting the phone send it?", options: ["To save phone battery", "The host knows the connection; trusting a claimed seat would let a phone inject input as someone else", "Seats change too often", "JSON can't hold seats"], answer: 1, explain: "Identity comes from the connection, never from the packet." },
+    { q: "What does `classify` return for an 11-byte buffer starting with 3?", options: ["`Packet::Ping`", "`Packet::Input`", "`Packet::Invalid`", "A panic"], answer: 2, explain: "Type 3 must be 12 bytes; the mismatch is rejected." },
+    { q: "A counter goes from 254 to 2 between reads. How many presses?", type: "input", answer: ["4", "four"], placeholder: "a number", explain: "`(2 − 254) & 0xff = 4`." },
+    { q: "Why does the SDK treat a delta above 128 as zero?", options: ["Nobody presses that fast", "A counter that seems to go backwards was reset (phone reloaded); otherwise the game sees ~250 phantom presses", "To limit cheating", "Bytes can't exceed 128"], answer: 1, explain: "Counters restart at 0 on a fresh phone page." },
+    { q: "What do `tag = \"t\"` and `rename_all = \"camelCase\"` do? (Pick all that apply.)", type: "multi", options: ["Put the variant name in a `t` field", "Rename variants like `RtcOffer` to `rtcOffer`", "Rename fields like `player_id` to `playerId` (on a variant)", "Compress the JSON"], answer: [0, 1, 2], explain: "Internally tagged enum, with Rust's snake_case translated to JavaScript's camelCase." },
+    { q: "Order a phone input's trip through the protocol code.", type: "order", items: ["`encodeInput` packs 10 bytes on the phone", "`classify` validates it in Rust", "`shell_frame` inserts the seat", "`decodeShellInput` turns it back into numbers"], explain: "Encode → classify → add seat → decode on the host screen." },
+    { q: "What is a golden vector?", options: ["A test of the fastest code path", "The same fixed bytes asserted in both the Rust and JS tests, so the codecs can't drift apart", "A compressed packet", "The first packet a phone sends"], answer: 1, explain: "Catches a moved field, changed length or byte order in either codec." },
+  ]}
+/>
+</Step>

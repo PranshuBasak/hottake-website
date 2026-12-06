@@ -1,0 +1,307 @@
+export const meta = { title: "Online play", description: "How a friend in another city joins without a cloud server: Cloudflare Tunnel for the page, STUN and TURN for input, and the rules that keep the internet away from the host screen.", module: 14, hours: 3, order: 14 };
+
+<Step title="A friend in another city">
+HotTake is local-first: the laptop is the server and phones join over the same Wi-Fi. But your friend is two hundred kilometres away, watching the laptop's screen on a video call. How do they get a controller — **without** HotTake running a server in the cloud?
+
+```text
+remote phone ──HTTPS──▶ Cloudflare edge ──tunnel (outbound from laptop)──▶ cloudflared on the laptop ──▶ 127.0.0.1:47801
+     │                                                                                                   (page + /ws)
+     └──WebRTC (UDP): direct with STUN, or through a TURN relay ──────────────────────────────▶ host core (input)
+```
+
+The page and the WebSocket come through a tunnel; input tries to go straight to the laptop over UDP.
+
+<Callout kind="decision" title="D11 · Online play through Cloudflare Tunnel, STUN and TURN">
+Free tier, no second service to run, and the same code path as the LAN. [Read the decision](/learn/decisions#d11-online-play-through-cloudflare-tunnel-stun-and-turn).
+</Callout>
+
+<Check
+  q="In online play, what travels through the Cloudflare tunnel?"
+  options={["Only the input packets", "The phone page and its WebSocket (and input only as a last-resort fallback)", "The game iframe", "The host screen"]}
+  answer={1}
+  explain="Input prefers WebRTC over UDP (direct or via TURN). The tunnelled WebSocket carries the page, control messages, and input only if every WebRTC path fails."
+/>
+</Step>
+
+<Step title="Three Cloudflare pieces">
+All on Cloudflare's free plan:
+
+1. **[Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/)** (`cloudflared`). A small program on the laptop opens an **outbound** connection to Cloudflare. Visitors to `https://<hostname>/` reach Cloudflare, which forwards their requests down that connection to `http://127.0.0.1:47801`. No port forwarding, no public IP, and the phone gets HTTPS for free — a **secure context**, so the online phone can use Wake Lock and motion sensors that the plain-HTTP LAN page can't.
+2. **STUN** (`stun:stun.cloudflare.com:3478`). Tells each side its public address so WebRTC can try a direct UDP path through home routers.
+3. **[TURN](https://developers.cloudflare.com/realtime/turn/)** (Cloudflare Realtime, optional). When carrier-grade NAT on mobile data blocks a direct path, both sides send UDP to a relay instead. Still UDP, still unordered — so still no head-of-line blocking.
+
+If every WebRTC path fails, input falls back to the tunnelled WebSocket. It works, but it measured **350–1200 ms** over mobile data, because TCP waits for every lost packet. That measurement is why TURN was added.
+
+<Check
+  q="Why does a Cloudflare Tunnel need no port forwarding on the router?"
+  options={["Cloudflare hacks the router", "`cloudflared` opens an outbound connection, and Cloudflare sends visitors' requests down it; nothing accepts inbound connections from the internet", "It uses UPnP", "Phones connect by Bluetooth"]}
+  answer={1}
+  explain="Outbound connections pass home routers and NAT. The tunnel turns one outbound connection into a way in."
+/>
+</Step>
+
+<Step title="Why not a cloud server?">
+Two alternatives were considered and rejected in [the addendum](gh:docs/superpowers/specs/2026-11-08-local-first-addendum.md) ("Online play"):
+
+- A **Cloudflare Worker + Durable Object** signalling service: request quotas, and a second service to build and run.
+- **Vercel**: its free tier can't hold WebSockets, so it would still need a second service.
+
+The tunnel needs neither. The laptop stays the only server, online or not.
+
+<Check
+  q="TURN is a relay too. Why is relaying input through TURN fine when relaying it over the tunnelled WebSocket is slow?"
+  options={["TURN servers are closer", "TURN relays UDP, so a lost packet is simply replaced by the next one; the WebSocket is TCP and stalls until every lost packet is resent", "TURN compresses packets", "The WebSocket goes through more routers"]}
+  answer={1}
+  explain="The problem was never the relay, it was TCP's head-of-line blocking on a lossy mobile link."
+/>
+</Step>
+
+<Step title="The settings file">
+`%APPDATA%\HotTake\online.json`, parsed into `Settings` in [online.rs](gh:crates/host-core/src/online.rs):
+
+```rust
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub hostname: String,
+    pub tunnel: String,
+    #[serde(default)]
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_key_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turn_api_token: Option<String>,
+}
+```
+
+`#[serde(default)]` lets older files without the TURN fields still load. `parse_settings` also strips a UTF-8 byte-order mark: some Windows editors save one, and an early commit ("accept online.json saved with a UTF-8 byte-order mark") shows it was a real problem.
+
+`Online::from_system()` reads the file and finds `cloudflared` (`find_cloudflared`: the `HOTTAKE_CLOUDFLARED` variable, then `PATH`, then `Program Files`). The tunnel itself is created once by hand (`cloudflared tunnel login / create / route dns`, see the README).
+
+<Check
+  q="An `online.json` from before TURN existed has no `turnKeyId`. What happens when HotTake loads it?"
+  options={["Parsing fails and online play is disabled", "It loads; the missing fields default to `None`", "HotTake asks for a key", "It crashes"]}
+  answer={1}
+  explain="`#[serde(default)]` fills missing optional fields, so old files keep working."
+/>
+</Step>
+
+<Step title="Starting the tunnel">
+The Options › Network switch sends `{"t":"setOnline","enabled":true}`; [shell.rs](gh:crates/host-core/src/shell.rs) calls `online::set_enabled(&hub, enabled)`. That saves the choice to the file, stops any running tunnel (through a `oneshot` channel), sets the status to `starting` and spawns `run_tunnel`:
+
+```rust
+async fn run_tunnel(hub: &Arc<Hub>, exe: PathBuf, settings: &Settings, stop: oneshot::Receiver<()>) -> Result<bool, String> {
+    let mut cmd = Command::new(&exe);
+    cmd.args(["tunnel", "--no-autoupdate", "run", "--url"])
+        .arg(format!("http://127.0.0.1:{}", hub.info.http_port))
+        .arg(&settings.tunnel)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW: no console window from the desktop app
+    let mut child = cmd.spawn().map_err(|e| format!("could not start cloudflared: {e}"))?;
+    #[cfg(windows)]
+    job::adopt(&child);
+```
+
+<Check
+  q="Which local address does `cloudflared` forward visitors to?"
+  type="input"
+  answer={["http://127.0.0.1:47801", "127.0.0.1:47801", "http://127.0.0.1:47801/"]}
+  placeholder="an address"
+  explain="`--url http://127.0.0.1:<http_port>`: the main origin, the same one LAN phones use."
+/>
+</Step>
+
+<Step title="Reading cloudflared's logs">
+`run_tunnel` then reads `cloudflared`'s log lines from stderr, racing them against the stop signal:
+
+```rust
+    loop {
+        tokio::select! {
+            _ = &mut stop => { let _ = child.kill().await; return Ok(true); }
+            line = lines.next_line() => match line {
+                Ok(Some(line)) => {
+                    if line.contains("Registered tunnel connection") {
+                        // status = "online", tell the shell, and pre-fetch TURN credentials
+                    } else if line.contains(" ERR ") {
+                        last_error = Some(clean_log_line(&line));
+                    }
+                }
+                Ok(None) | Err(_) => { /* cloudflared exited: report the last error */ }
+            }
+        }
+    }
+```
+
+- **Parsing another program's logs** is fragile, but it's the only status `cloudflared` offers. The last ` ERR ` line is kept to show the user why it failed.
+- **Child processes must die with the parent.** `kill_on_drop(true)` covers a normal shutdown. If HotTake crashes or is killed, the Windows **job object** (`job::adopt`, created with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`) makes Windows kill `cloudflared` too — otherwise an orphan tunnel keeps running, pointing at nothing.
+- When the tunnel is up, `public_base()` returns `https://<hostname>/` and [hub.rs](gh:crates/host-core/src/hub.rs) `join_url_list` appends it to the join URLs, labelled "Online (internet)".
+
+<Check
+  q="HotTake is ended from Task Manager. Why isn't `kill_on_drop` enough to stop `cloudflared`?"
+  options={["`kill_on_drop` only works on Linux", "Drop handlers never run when a process is killed; the job object makes Windows itself kill the child", "Task Manager restarts it", "cloudflared ignores kill signals"]}
+  answer={1}
+  explain="A killed process runs no Rust code at all. Only the operating system can clean up, and the job object asks it to."
+/>
+</Step>
+
+<Step title="TURN credentials">
+A phone that joins over the tunnel gets ICE servers in its `welcome` ([phone.rs](gh:crates/host-core/src/phone.rs): `let ice_servers = if online { hub.online.browser_ice_servers().await } else { Vec::new() };`). LAN phones get none: host candidates on the same Wi-Fi are enough.
+
+```rust
+pub async fn ice_servers(&self) -> Vec<IceServer> {
+    // no TURN key configured → STUN only
+    let Some((key_id, token)) = creds else { return stun_only(); };
+    let mut cache = self.turn.lock().await;
+    if let Some((servers, expires)) = cache.as_ref() {
+        if Instant::now() + TURN_REFRESH_BEFORE < *expires { return servers.clone(); }
+    }
+    match generate_turn(&key_id, &token).await {
+        Ok(servers) => { *cache = Some((servers.clone(), Instant::now() + TURN_TTL)); servers }
+        Err(e) => { tracing::warn!(error = %e, "could not get TURN credentials; phones get STUN only"); stun_only() }
+    }
+}
+```
+
+- `generate_turn` POSTs to Cloudflare's API with the **API token as a bearer token** and asks for credentials valid for `TURN_TTL` = 24 h. The token never leaves the laptop; phones only get the generated short-lived username and password. If those leak, they expire.
+- Credentials are cached and renewed when less than `TURN_REFRESH_BEFORE` = 2 h remain.
+- It **never fails**: any error degrades to STUN only, and the phone still has the WebSocket fallback.
+- The cache uses a `tokio::sync::Mutex` because it is held across an `.await` (the HTTP request). A `std::sync::Mutex` must never be held across `.await`.
+
+<Check
+  type="multi"
+  q="Which statements about TURN credentials are true? (Pick all that apply.)"
+  options={["Phones receive the Cloudflare API token", "Phones receive short-lived (24 h) credentials generated from it", "If Cloudflare's API is down, phones get STUN only", "A `std::sync::Mutex` guards the cache"]}
+  answer={[1, 2]}
+  explain="The token stays on the laptop; failures degrade to STUN; the cache needs `tokio::sync::Mutex` because it is held across an `.await`."
+/>
+</Step>
+
+<Step title="Two filters on one list">
+```rust
+/// Port 53 TURN URLs time out in browsers, and without trickle ICE a timeout delays the link.
+fn browser_usable(url: &str) -> bool { /* not ending in ":53" */ }
+
+/// The host's WebRTC stack relays over UDP only; TCP/TLS TURN is for phones behind strict firewalls.
+fn host_usable(url: &str) -> bool {
+    url.starts_with("stun:") || (url.starts_with("turn:") && browser_usable(url) && !url.contains("transport=tcp"))
+}
+```
+
+`browser_ice_servers` goes to phones; `host_ice_servers` goes to the host's own peer connection in [rtc.rs](gh:crates/host-core/src/rtc.rs). Recall from Module 07 that HotTake gathers candidates **without trickle**: it waits for gathering to finish (up to a timeout) before sending the SDP, so one slow server delays the whole connection. Dropping known-slow URLs is a real latency fix.
+
+<Check
+  q="Why does the host drop TCP TURN URLs from its own list?"
+  options={["TCP is insecure", "The host's webrtc-rs stack only relays over UDP, so TCP/TLS TURN URLs are useless to it", "TCP TURN costs more", "Browsers can't use them either"]}
+  answer={1}
+  explain="Phones may still use TCP/TLS TURN behind strict firewalls; the host can't, so offering them would only slow gathering."
+/>
+</Step>
+
+<Step title="The phone side">
+[web/controller/net.js](gh:web/controller/net.js) decides it is online from the page's protocol — only the tunnel serves HTTPS:
+
+```js
+const ONLINE = globalThis.location?.protocol === "https:";
+const ICE_SERVERS = ONLINE ? [{ urls: "stun:stun.cloudflare.com:3478" }] : [];
+const ICE_GATHER_TIMEOUT_MS = ONLINE ? 3000 : 1500;
+```
+
+It prefers the host's list from `welcome` when there is one. After the channel opens, `detectRelay` reads `pc.getStats()` to see whether the chosen candidate pair is a `relay` candidate, so the status line can say `WebRTC relay` instead of `WebRTC`.
+
+<Check
+  q="A remote phone's status line says `WebRTC relay`. What does that mean?"
+  options={["Input goes over the tunnelled WebSocket", "Input goes over WebRTC through a TURN relay server", "The phone is on the LAN", "The host screen is relaying input"]}
+  answer={1}
+  explain="`detectRelay` found that the selected candidate pair uses a relay candidate: still UDP, still unordered, just via Cloudflare's TURN."
+/>
+</Step>
+
+<Step title="Tunnel traffic looks local">
+Requests through the tunnel arrive from `cloudflared`, which runs **on the laptop**. So their TCP peer address is `127.0.0.1` — the same as the host screen's. Without care, the internet would look local.
+
+Defence one, in `host_guard` in [http.rs](gh:crates/host-core/src/http.rs): the host screen refuses anything that came through Cloudflare.
+
+```rust
+let via_cloudflare = req.headers().contains_key(CF_CONNECTING_IP) || req.headers().contains_key("cf-ray");
+if !addr.ip().is_loopback() || !is_local_hostname(&host) || via_cloudflare {
+    return forbidden();
+}
+```
+
+Cloudflare always adds `cf-connecting-ip` and `cf-ray` to requests it forwards, so `/host/*` — the shell, its socket, the room key — can't be reached from the internet even though the peer is loopback.
+
+<Task id="host-over-tunnel" title="Threat: the host screen over the tunnel">
+A remote visitor opens `https://<hostname>/host/`. Which exact condition in `host_guard` refuses it? Would it be refused without the `via_cloudflare` check? (Hint: what is the TCP peer, and what `Host` header does `cloudflared` pass?)
+</Task>
+
+<Check
+  q="Requests through the tunnel have a loopback peer address. How does `host_guard` still refuse them?"
+  options={["It checks the User-Agent", "It refuses any request carrying `cf-connecting-ip` or `cf-ray`", "It blocks HTTPS", "It checks the room code"]}
+  answer={1}
+  explain="Cloudflare always adds those headers, so their presence marks a request as coming from the internet."
+/>
+</Step>
+
+<Step title="Which IP to trust">
+Defence two: the client's real IP is trusted only from loopback.
+
+```rust
+pub fn client_origin(peer: IpAddr, headers: &HeaderMap) -> (IpAddr, bool) {
+    if peer.is_loopback() {
+        if let Some(ip) = headers.get(CF_CONNECTING_IP).and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse().ok()) {
+            return (ip, true);
+        }
+    }
+    (peer, false)
+}
+```
+
+The returned IP feeds the failed-join rate limit (8 wrong codes per IP per minute, in `hub.rs`) and the `online` flag (which decides ICE servers and blocks phone-screen frames). A LAN device could send a forged `cf-connecting-ip` header — but its peer address is a LAN address, not loopback, so the header is ignored. The test `cloudflare_client_ip_is_trusted_only_from_loopback` says it in one line: *"a LAN phone can't pretend to be someone else"*.
+
+Other online rules you've met: phone-screen assets and frames (Gravel Rush's per-phone view) are LAN-only; the room key in the join URL is a `#fragment`, which browsers never send to servers, so it never appears in Cloudflare's logs.
+
+<Check
+  q="A guest on your Wi-Fi sends `/ws` requests with a forged `cf-connecting-ip` that changes every time, to dodge the wrong-code limit. What happens?"
+  options={["It works: each request counts as a new IP", "The header is ignored because the peer isn't loopback; the guest's real LAN IP is rate-limited", "The host bans the whole LAN", "The phone is marked online"]}
+  answer={1}
+  explain="`client_origin` only reads the header when the TCP peer is loopback, which only `cloudflared` can be."
+/>
+</Step>
+
+<Step title="Drills">
+<Task id="online-tests" title="Read the online tests">
+```powershell
+cargo test -p host-core online
+```
+
+Which test proves that old `online.json` files without TURN fields still load?
+</Task>
+
+<Task id="failure-table" title="Failure modes table">
+Fill a table for: (no TURN key, home Wi-Fi), (no TURN key, mobile data with CGNAT), (TURN key, mobile data), (TURN API down). For each: which ICE servers does the phone get, and which path does input most likely take?
+</Task>
+
+<Check
+  q="No TURN key is configured and the friend is on mobile data behind carrier-grade NAT. Which input path is most likely?"
+  options={["Direct WebRTC", "WebRTC through TURN", "The tunnelled WebSocket", "Bluetooth"]}
+  answer={2}
+  explain="STUN can't punch through CGNAT and there's no relay, so input falls back to the WebSocket through the tunnel — it works, but lags."
+/>
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "Why does a Cloudflare Tunnel need no port forwarding on the router?", options: ["The router is reconfigured automatically", "`cloudflared` opens an outbound connection and Cloudflare forwards visitors' requests down it", "Phones connect to the laptop's public IP", "It uses IPv6 only"], answer: 1, explain: "Nothing has to accept inbound connections from the internet." },
+    { q: "What does TURN add over STUN?", options: ["Encryption", "A relay server that carries the traffic when NAT blocks every direct path", "A faster DNS lookup", "Video support"], answer: 1, explain: "STUN only discovers public addresses for a direct path. TURN relays, which is what carrier-grade NAT on mobile data needs." },
+    { q: "Why is the TURN API token never sent to phones, and what do they get instead?", options: ["It's too long; they get a hash", "Anyone with it could generate relay credentials on the account; phones get short-lived (24 h) username/password credentials", "Phones can't parse it; they get STUN only", "It's sent, but encrypted"], answer: 1, explain: "Leaked credentials expire; the token never leaves the laptop." },
+    { q: "Which URLs does the host drop, and from which list? (Pick all that apply.)", type: "multi", options: ["`:53` TURN URLs, from both lists", "TCP TURN URLs, from the host's own list", "All STUN URLs, from the phones' list", "UDP TURN URLs, from the host's own list"], answer: [0, 1], explain: "Port 53 URLs time out in browsers and slow non-trickle gathering; the host's webrtc-rs stack only relays over UDP." },
+    { q: "Requests through the tunnel have a loopback peer. How does `host_guard` refuse them?", options: ["By checking the room key", "It refuses any request carrying `cf-connecting-ip` or `cf-ray`", "By checking TLS", "It doesn't; the tunnel blocks /host"], answer: 1, explain: "Cloudflare always adds those headers to forwarded requests." },
+    { q: "Why does `client_origin` read `cf-connecting-ip` only when the peer is loopback?", options: ["Loopback is faster", "Only `cloudflared` sits behind a loopback peer; a LAN device could forge the header to fake its IP or pretend to be online", "The header is only valid on IPv4", "To save a lookup"], answer: 1, explain: "Trusting it from any peer would let a LAN guest dodge the wrong-code rate limit." },
+  ]}
+/>
+</Step>

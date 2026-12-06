@@ -1,0 +1,1618 @@
+[
+ {
+  "slug": "00-orientation",
+  "title": "Orientation",
+  "description": "What HotTake is, the four parts, how to run it, where everything lives, and the order it was built in.",
+  "module": 0,
+  "hours": 3,
+  "order": 0,
+  "core": true,
+  "steps": [
+   {
+    "id": "hottake-in-two-sentences",
+    "title": "HotTake in two sentences"
+   },
+   {
+    "id": "the-four-parts",
+    "title": "The four parts"
+   },
+   {
+    "id": "follow-one-tap",
+    "title": "Follow one tap"
+   },
+   {
+    "id": "run-it-yourself",
+    "title": "Run it yourself"
+   },
+   {
+    "id": "where-the-server-binary-comes-from",
+    "title": "Where the server binary comes from"
+   },
+   {
+    "id": "the-folder-map-the-server",
+    "title": "The folder map: the server"
+   },
+   {
+    "id": "the-folder-map-everything-you-see",
+    "title": "The folder map: everything you see"
+   },
+   {
+    "id": "how-it-was-built-in-order",
+    "title": "How it was built, in order"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 4,
+  "quizCount": 8,
+  "tasks": [
+   "run-and-play",
+   "two-hosts"
+  ]
+ },
+ {
+  "slug": "01-javascript-for-hottake",
+  "title": "JavaScript for this project",
+  "description": "The JavaScript HotTake actually uses: modules, classes, async code, bytes and bits, browser APIs and Node tests.",
+  "module": 1,
+  "hours": 5,
+  "order": 1,
+  "core": false,
+  "steps": [
+   {
+    "id": "no-framework-no-build-step",
+    "title": "No framework, no build step"
+   },
+   {
+    "id": "modules-import-and-export",
+    "title": "Modules: import and export"
+   },
+   {
+    "id": "how-node-tests-find-sharedcodecjs",
+    "title": "How Node tests find /shared/codec.js"
+   },
+   {
+    "id": "the-syntax-youll-see-everywhere",
+    "title": "The syntax you'll see everywhere"
+   },
+   {
+    "id": "classes-and-private-methods",
+    "title": "Classes and private methods"
+   },
+   {
+    "id": "callbacks-the-websocket",
+    "title": "Callbacks: the WebSocket"
+   },
+   {
+    "id": "promises-and-asyncawait",
+    "title": "Promises and async/await"
+   },
+   {
+    "id": "bytes-uint8array-and-dataview",
+    "title": "Bytes: Uint8Array and DataView"
+   },
+   {
+    "id": "bit-masks-four-buttons-in-one-byte",
+    "title": "Bit masks: four buttons in one byte"
+   },
+   {
+    "id": "wrapping-counters",
+    "title": "Wrapping counters"
+   },
+   {
+    "id": "encode-a-real-packet",
+    "title": "Encode a real packet"
+   },
+   {
+    "id": "browser-apis-hottake-leans-on",
+    "title": "Browser APIs HotTake leans on"
+   },
+   {
+    "id": "testing-with-nodes-built-in-runner",
+    "title": "Testing with Node's built-in runner"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 13,
+  "quizCount": 10,
+  "tasks": [
+   "with-timeout",
+   "bits-by-hand",
+   "wrap-arithmetic",
+   "encode-a-packet",
+   "first-test"
+  ]
+ },
+ {
+  "slug": "02-rust-for-hottake",
+  "title": "Rust for this project",
+  "description": "Cargo, ownership, enums, Result, traits, closures and shared state — taught through the host core's own code.",
+  "module": 2,
+  "hours": 12,
+  "order": 2,
+  "core": false,
+  "steps": [
+   {
+    "id": "why-would-a-party-game-need-rust",
+    "title": "Why would a party game need Rust?"
+   },
+   {
+    "id": "cargo-and-the-workspace",
+    "title": "Cargo and the workspace"
+   },
+   {
+    "id": "dependencies-and-features",
+    "title": "Dependencies and features"
+   },
+   {
+    "id": "build-profiles-and-the-commands-youll-use",
+    "title": "Build profiles and the commands you'll use"
+   },
+   {
+    "id": "values-and-integer-types",
+    "title": "Values and integer types"
+   },
+   {
+    "id": "reading-a-function-clean_name",
+    "title": "Reading a function: clean_name"
+   },
+   {
+    "id": "ownership-one-owner-per-value",
+    "title": "Ownership: one owner per value"
+   },
+   {
+    "id": "borrowing-self-and-mut-self",
+    "title": "Borrowing: &self and &mut self"
+   },
+   {
+    "id": "why-so-many-clones",
+    "title": "Why so many clones?"
+   },
+   {
+    "id": "structs-and-privacy",
+    "title": "Structs and privacy"
+   },
+   {
+    "id": "enums-that-carry-data",
+    "title": "Enums that carry data"
+   },
+   {
+    "id": "match-is-exhaustive",
+    "title": "match is exhaustive"
+   },
+   {
+    "id": "a-state-machine-written-as-a-match",
+    "title": "A state machine written as a match"
+   },
+   {
+    "id": "option-and-result-instead-of-null-and-exceptions",
+    "title": "Option and Result instead of null and exceptions"
+   },
+   {
+    "id": "the--operator-and-anyhow",
+    "title": "The ? operator and anyhow"
+   },
+   {
+    "id": "when-unwrap-is-allowed",
+    "title": "When unwrap is allowed"
+   },
+   {
+    "id": "derives-and-serde",
+    "title": "Derives and Serde"
+   },
+   {
+    "id": "traits-by-hand-and-generics",
+    "title": "Traits by hand, and generics"
+   },
+   {
+    "id": "closures-as-values-dependency-injection",
+    "title": "Closures as values: dependency injection"
+   },
+   {
+    "id": "arc-mutex-and-atomics",
+    "title": "Arc, Mutex and atomics"
+   },
+   {
+    "id": "two-lock-rules-that-prevent-deadlock",
+    "title": "Two lock rules that prevent deadlock"
+   },
+   {
+    "id": "tests-next-to-the-code",
+    "title": "Tests next to the code"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 22,
+  "quizCount": 12,
+  "tasks": [
+   "build-and-test",
+   "ownership-puzzle",
+   "break-the-compiler",
+   "serde-scratch",
+   "code-without-i-or-o",
+   "rate-limiter"
+  ]
+ },
+ {
+  "slug": "03-networking-fundamentals",
+  "title": "Networking fundamentals",
+  "description": "Just enough networking to understand every arrow: addresses, TCP vs UDP, WebSocket, WebRTC, NAT and origins.",
+  "module": 3,
+  "hours": 6,
+  "order": 3,
+  "core": true,
+  "steps": [
+   {
+    "id": "same-wi-fi-still-cant-connect",
+    "title": "Same Wi-Fi, still can't connect?"
+   },
+   {
+    "id": "addresses-and-ports",
+    "title": "Addresses and ports"
+   },
+   {
+    "id": "which-address-goes-in-the-qr-code",
+    "title": "Which address goes in the QR code?"
+   },
+   {
+    "id": "ap-isolation-and-the-hotspot-escape-hatch",
+    "title": "AP isolation and the hotspot escape hatch"
+   },
+   {
+    "id": "tcp-and-udp",
+    "title": "TCP and UDP"
+   },
+   {
+    "id": "head-of-line-blocking",
+    "title": "Head-of-line blocking"
+   },
+   {
+    "id": "nagles-algorithm",
+    "title": "Nagle's algorithm"
+   },
+   {
+    "id": "http-in-five-minutes",
+    "title": "HTTP in five minutes"
+   },
+   {
+    "id": "websocket-a-pipe-that-starts-as-http",
+    "title": "WebSocket: a pipe that starts as HTTP"
+   },
+   {
+    "id": "webrtc-signalling-and-sdp",
+    "title": "WebRTC signalling and SDP"
+   },
+   {
+    "id": "ice-candidates",
+    "title": "ICE candidates"
+   },
+   {
+    "id": "nat-stun-and-turn",
+    "title": "NAT, STUN and TURN"
+   },
+   {
+    "id": "dtls-and-sctp-what-a-data-channel-is-made-of",
+    "title": "DTLS and SCTP: what a data channel is made of"
+   },
+   {
+    "id": "the-whole-stack",
+    "title": "The whole stack"
+   },
+   {
+    "id": "origins-and-sites",
+    "title": "Origins and sites"
+   },
+   {
+    "id": "secure-contexts",
+    "title": "Secure contexts"
+   },
+   {
+    "id": "every-path-a-byte-can-take",
+    "title": "Every path a byte can take"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 17,
+  "quizCount": 10,
+  "tasks": [
+   "your-addresses",
+   "watch-the-websocket",
+   "read-the-stack",
+   "who-is-listening"
+  ]
+ },
+ {
+  "slug": "04-wire-protocol",
+  "title": "The wire protocol",
+  "description": "Ten bytes of input and a handful of JSON messages: byte layouts, press counters, Serde enums and golden vectors.",
+  "module": 4,
+  "hours": 4,
+  "order": 4,
+  "core": true,
+  "steps": [
+   {
+    "id": "two-kinds-of-message",
+    "title": "Two kinds of message"
+   },
+   {
+    "id": "bytes-little-endian-and-signed-bytes",
+    "title": "Bytes, little-endian and signed bytes"
+   },
+   {
+    "id": "build-a-packet",
+    "title": "Build a packet"
+   },
+   {
+    "id": "the-host-adds-the-seat",
+    "title": "The host adds the seat"
+   },
+   {
+    "id": "rust-one-struct-two-formats",
+    "title": "Rust: one struct, two formats"
+   },
+   {
+    "id": "rust-classify-and-shell_frame",
+    "title": "Rust: classify and shell_frame"
+   },
+   {
+    "id": "javascript-codecjs",
+    "title": "JavaScript: codec.js"
+   },
+   {
+    "id": "press-counters-a-tap-is-never-lost",
+    "title": "Press counters: a tap is never lost"
+   },
+   {
+    "id": "counters-back-into-presses",
+    "title": "Counters back into presses"
+   },
+   {
+    "id": "json-messages-and-serde-tagged-enums",
+    "title": "JSON messages and Serde tagged enums"
+   },
+   {
+    "id": "the-four-message-enums",
+    "title": "The four message enums"
+   },
+   {
+    "id": "golden-vectors-keep-two-codecs-in-lockstep",
+    "title": "Golden vectors keep two codecs in lockstep"
+   },
+   {
+    "id": "your-turn-decode-and-design",
+    "title": "Your turn: decode and design"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 13,
+  "quizCount": 10,
+  "tasks": [
+   "run-codec-tests",
+   "decode-by-hand",
+   "new-golden-vector",
+   "add-a-field"
+  ]
+ },
+ {
+  "slug": "05-room-logic",
+  "title": "Rooms and seats",
+  "description": "The pure logic at the heart of multiplayer: joining, the 60-second reconnect hold, colours, the leader and kicking.",
+  "module": 5,
+  "hours": 4,
+  "order": 5,
+  "core": true,
+  "steps": [
+   {
+    "id": "play-the-room-first",
+    "title": "Play the room first"
+   },
+   {
+    "id": "pure-logic-no-io",
+    "title": "Pure logic, no I/O"
+   },
+   {
+    "id": "the-data",
+    "title": "The data"
+   },
+   {
+    "id": "two-secrets-the-code-and-the-key",
+    "title": "Two secrets: the code and the key"
+   },
+   {
+    "id": "protecting-the-weak-secret",
+    "title": "Protecting the weak secret"
+   },
+   {
+    "id": "admit-the-join-decision",
+    "title": "admit: the join decision"
+   },
+   {
+    "id": "three-choices-hidden-in-admit",
+    "title": "Three choices hidden in admit"
+   },
+   {
+    "id": "names-from-phones",
+    "title": "Names from phones"
+   },
+   {
+    "id": "the-hold-and-the-sweeper",
+    "title": "The hold and the sweeper"
+   },
+   {
+    "id": "seats-and-colours",
+    "title": "Seats and colours"
+   },
+   {
+    "id": "the-leader-is-computed-not-stored",
+    "title": "The leader is computed, not stored"
+   },
+   {
+    "id": "kicking-rotates-the-credentials",
+    "title": "Kicking rotates the credentials"
+   },
+   {
+    "id": "the-tests-are-the-specification",
+    "title": "The tests are the specification"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 13,
+  "quizCount": 8,
+  "tasks": [
+   "run-room-tests",
+   "rotation-test",
+   "change-a-rule"
+  ]
+ },
+ {
+  "slug": "06-async-host-hub",
+  "title": "The async host",
+  "description": "How one Rust process serves eight phones and a host screen at once: Tokio tasks, the shared Hub, bounded queues and one task per connection.",
+  "module": 6,
+  "hours": 7,
+  "order": 6,
+  "core": true,
+  "steps": [
+   {
+    "id": "eight-phones-one-process",
+    "title": "Eight phones, one process"
+   },
+   {
+    "id": "the-tokio-toolbox",
+    "title": "The Tokio toolbox"
+   },
+   {
+    "id": "start-binding-the-ports",
+    "title": "start(): binding the ports"
+   },
+   {
+    "id": "start-the-background-tasks",
+    "title": "start(): the background tasks"
+   },
+   {
+    "id": "axum-from-url-to-handler",
+    "title": "Axum: from URL to handler"
+   },
+   {
+    "id": "the-hub-one-object-every-task-shares",
+    "title": "The Hub: one object every task shares"
+   },
+   {
+    "id": "which-mutex-and-the-lock-order",
+    "title": "Which mutex, and the lock order"
+   },
+   {
+    "id": "bounded-queues-and-backpressure",
+    "title": "Bounded queues and backpressure"
+   },
+   {
+    "id": "the-writer-task",
+    "title": "The writer task"
+   },
+   {
+    "id": "handle_phone-the-loop",
+    "title": "handle_phone: the loop"
+   },
+   {
+    "id": "a-tiny-state-machine",
+    "title": "A tiny state machine"
+   },
+   {
+    "id": "rate-limits-and-permission-checks",
+    "title": "Rate limits and permission checks"
+   },
+   {
+    "id": "joining-from-hello-to-welcome",
+    "title": "Joining: from hello to welcome"
+   },
+   {
+    "id": "input-the-hot-path",
+    "title": "Input: the hot path"
+   },
+   {
+    "id": "epochs-ignoring-a-replaced-connection",
+    "title": "Epochs: ignoring a replaced connection"
+   },
+   {
+    "id": "handle_shell-the-host-screens-session",
+    "title": "handle_shell: the host screen's session"
+   },
+   {
+    "id": "fan-out-whole-snapshots-no-diffs",
+    "title": "Fan-out: whole snapshots, no diffs"
+   },
+   {
+    "id": "the-crypto-provider-story",
+    "title": "The crypto-provider story"
+   },
+   {
+    "id": "try-it-read-run-and-log",
+    "title": "Try it: read, run and log"
+   },
+   {
+    "id": "try-it-a-mini-phone-loop",
+    "title": "Try it: a mini phone loop"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 18,
+  "quizCount": 10,
+  "tasks": [
+   "read-input-test",
+   "add-log-line",
+   "find-lock-order",
+   "tokio-mini-loop",
+   "trace-a-kick"
+  ]
+ },
+ {
+  "slug": "07-webrtc-link",
+  "title": "The WebRTC link",
+  "description": "How a phone upgrades from its WebSocket to an unreliable WebRTC data channel, falls back the instant it breaks, and tries again — plus the SCTP bug that needed a patched dependency.",
+  "module": 7,
+  "hours": 4,
+  "order": 7,
+  "core": false,
+  "steps": [
+   {
+    "id": "upgrade-dont-wait",
+    "title": "Upgrade, don't wait"
+   },
+   {
+    "id": "the-handshake-at-a-glance",
+    "title": "The handshake at a glance"
+   },
+   {
+    "id": "the-phone-makes-the-offer",
+    "title": "The phone makes the offer"
+   },
+   {
+    "id": "reading-startrtc-line-by-line",
+    "title": "Reading startRtc line by line"
+   },
+   {
+    "id": "where-the-host-listens-the-settingengine",
+    "title": "Where the host listens: the SettingEngine"
+   },
+   {
+    "id": "ice-servers-lan-versus-online",
+    "title": "ICE servers: LAN versus online"
+   },
+   {
+    "id": "negotiate-the-same-channel-on-both-sides",
+    "title": "Negotiate: the same channel on both sides"
+   },
+   {
+    "id": "weak-references-and-the-answer",
+    "title": "Weak references and the answer"
+   },
+   {
+    "id": "close-on-error",
+    "title": "Close on error"
+   },
+   {
+    "id": "path-switching-on-the-host",
+    "title": "Path switching on the host"
+   },
+   {
+    "id": "falling-back-sendpacket-and-lostrtc",
+    "title": "Falling back: sendPacket and lostRtc"
+   },
+   {
+    "id": "trying-again-rtc-retry",
+    "title": "Trying again: rtc-retry"
+   },
+   {
+    "id": "war-story-rising-ping",
+    "title": "War story: rising ping"
+   },
+   {
+    "id": "the-fix-a-small-documented-patch",
+    "title": "The fix: a small, documented patch"
+   },
+   {
+    "id": "try-it-watch-the-link",
+    "title": "Try it: watch the link"
+   },
+   {
+    "id": "try-it-the-retry-tests-and-the-patch",
+    "title": "Try it: the retry tests and the patch"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 14,
+  "quizCount": 8,
+  "tasks": [
+   "path-and-ping",
+   "force-websocket",
+   "webrtc-internals",
+   "watch-udp-ports",
+   "retry-tests",
+   "read-the-patch"
+  ]
+ },
+ {
+  "slug": "08-http-origins-security",
+  "title": "HTTP, two origins and security",
+  "description": "Who may call the host's web server, why games live on a second origin, how DNS rebinding is stopped, and what every security header blocks.",
+  "module": 8,
+  "hours": 4,
+  "order": 8,
+  "core": false,
+  "steps": [
+   {
+    "id": "who-can-knock-on-the-door",
+    "title": "Who can knock on the door?"
+   },
+   {
+    "id": "origins-in-one-minute",
+    "title": "Origins in one minute"
+   },
+   {
+    "id": "two-routers-one-guard-per-group",
+    "title": "Two routers, one guard per group"
+   },
+   {
+    "id": "where-the-files-come-from-rustembed",
+    "title": "Where the files come from: RustEmbed"
+   },
+   {
+    "id": "host_guard-four-checks-on-every-host-request",
+    "title": "host_guard: four checks on every /host request"
+   },
+   {
+    "id": "dns-rebinding-slowly",
+    "title": "DNS rebinding, slowly"
+   },
+   {
+    "id": "the-games-port-is-just-as-strict",
+    "title": "The games port is just as strict"
+   },
+   {
+    "id": "websockets-ignore-the-same-origin-policy",
+    "title": "WebSockets ignore the same-origin policy"
+   },
+   {
+    "id": "the-shells-content-security-policy",
+    "title": "The shell's Content Security Policy"
+   },
+   {
+    "id": "the-games-and-cover-policies",
+    "title": "The games and cover policies"
+   },
+   {
+    "id": "nosniff-and-the-agent-cluster",
+    "title": "nosniff and the agent cluster"
+   },
+   {
+    "id": "trust-a-header-only-from-the-right-sender",
+    "title": "Trust a header only from the right sender"
+   },
+   {
+    "id": "phone-screen-assets-and-size-limits",
+    "title": "Phone-screen assets and size limits"
+   },
+   {
+    "id": "try-it-attack-your-own-host",
+    "title": "Try it: attack your own host"
+   },
+   {
+    "id": "try-it-tests-and-a-broken-fetch",
+    "title": "Try it: tests and a broken fetch"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 13,
+  "quizCount": 8,
+  "tasks": [
+   "forge-host-header",
+   "games-origin-host",
+   "host-from-phone",
+   "headers-devtools",
+   "break-the-csp",
+   "security-tests",
+   "localhost-case"
+  ]
+ },
+ {
+  "slug": "09-phone-controller",
+  "title": "The phone controller",
+  "description": "From scanning the QR code to holding a gamepad: the connection, reconnects, the pure pad state, touch input and the two-speed send loop.",
+  "module": 9,
+  "hours": 5,
+  "order": 9,
+  "core": true,
+  "steps": [
+   {
+    "id": "from-qr-code-to-gamepad",
+    "title": "From QR code to gamepad"
+   },
+   {
+    "id": "the-join-flow",
+    "title": "The join flow"
+   },
+   {
+    "id": "saying-hello-and-surviving-a-reload",
+    "title": "Saying hello, and surviving a reload"
+   },
+   {
+    "id": "reconnecting-and-when-not-to",
+    "title": "Reconnecting, and when not to"
+   },
+   {
+    "id": "the-webrtc-upgrade-briefly",
+    "title": "The WebRTC upgrade, briefly"
+   },
+   {
+    "id": "ping-without-synchronised-clocks",
+    "title": "Ping without synchronised clocks"
+   },
+   {
+    "id": "which-screen-screenfor",
+    "title": "Which screen? screenFor"
+   },
+   {
+    "id": "padstate-the-pure-heart-of-the-pad",
+    "title": "PadState: the pure heart of the pad"
+   },
+   {
+    "id": "shaping-the-stick",
+    "title": "Shaping the stick"
+   },
+   {
+    "id": "why-counters-survive-a-rebuild",
+    "title": "Why counters survive a rebuild"
+   },
+   {
+    "id": "touch-input-with-pointer-events",
+    "title": "Touch input with Pointer Events"
+   },
+   {
+    "id": "the-stick-kinds",
+    "title": "The stick kinds"
+   },
+   {
+    "id": "the-send-loop-two-speeds",
+    "title": "The send loop: two speeds"
+   },
+   {
+    "id": "the-rest-briefly",
+    "title": "The rest, briefly"
+   },
+   {
+    "id": "try-it-watch-and-decode-packets",
+    "title": "Try it: watch and decode packets"
+   },
+   {
+    "id": "try-it-test-it-and-break-it",
+    "title": "Try it: test it and break it"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 14,
+  "quizCount": 8,
+  "tasks": [
+   "watch-packets",
+   "decode-by-hand",
+   "pad-state-test",
+   "break-carry",
+   "kick-yourself"
+  ]
+ },
+ {
+  "slug": "10-host-shell",
+  "title": "The host screen",
+  "description": "The shell on the laptop screen: the tiny store, the link to Rust, turning room snapshots into join and leave events, the game lifecycle, and players that aren't phones.",
+  "module": 10,
+  "hours": 6,
+  "order": 10,
+  "core": false,
+  "steps": [
+   {
+    "id": "the-screen-everyone-watches",
+    "title": "The screen everyone watches"
+   },
+   {
+    "id": "one-page-one-switch",
+    "title": "One page, one switch"
+   },
+   {
+    "id": "the-store-state-in-one-place",
+    "title": "The store: state in one place"
+   },
+   {
+    "id": "stored-data-is-input-too",
+    "title": "Stored data is input too"
+   },
+   {
+    "id": "the-link-to-rust",
+    "title": "The link to Rust"
+   },
+   {
+    "id": "oninput-the-hot-path",
+    "title": "onInput: the hot path"
+   },
+   {
+    "id": "snapshots-in-events-out",
+    "title": "Snapshots in, events out"
+   },
+   {
+    "id": "the-epoch-case",
+    "title": "The epoch case"
+   },
+   {
+    "id": "the-game-lifecycle",
+    "title": "The game lifecycle"
+   },
+   {
+    "id": "launch-starting-a-game",
+    "title": "launch(): starting a game"
+   },
+   {
+    "id": "pause-restart-end",
+    "title": "Pause, restart, end"
+   },
+   {
+    "id": "players-that-arent-phones",
+    "title": "Players that aren't phones"
+   },
+   {
+    "id": "keepalives-and-gamepads",
+    "title": "Keepalives and gamepads"
+   },
+   {
+    "id": "keys-and-navigation",
+    "title": "Keys and navigation"
+   },
+   {
+    "id": "tournament-mode-briefly",
+    "title": "Tournament mode, briefly"
+   },
+   {
+    "id": "the-debug-dock",
+    "title": "The debug dock"
+   },
+   {
+    "id": "try-it-watch-the-shell-work",
+    "title": "Try it: watch the shell work"
+   },
+   {
+    "id": "try-it-reconnects-bots-and-a-drawing",
+    "title": "Try it: reconnects, bots and a drawing"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 16,
+  "quizCount": 8,
+  "tasks": [
+   "watch-seats",
+   "store-test",
+   "trace-reconnect",
+   "bots-in-dock",
+   "draw-state-machine"
+  ]
+ },
+ {
+  "slug": "11-game-sandbox-sdk",
+  "title": "The game sandbox and the SDK",
+  "description": "How a game runs in a sandboxed iframe, the MessagePort handshake, every message between shell and game, the watchdog, and how the SDK turns counters into presses.",
+  "module": 11,
+  "hours": 4,
+  "order": 11,
+  "core": true,
+  "steps": [
+   {
+    "id": "someone-elses-code-on-your-laptop",
+    "title": "Someone else's code on your laptop"
+   },
+   {
+    "id": "the-iframe",
+    "title": "The iframe"
+   },
+   {
+    "id": "step-through-the-handshake",
+    "title": "Step through the handshake"
+   },
+   {
+    "id": "the-games-side-partyconnect",
+    "title": "The game's side: Party.connect"
+   },
+   {
+    "id": "hello-and-the-pending-queue",
+    "title": "Hello, and the pending queue"
+   },
+   {
+    "id": "messages-shell--game",
+    "title": "Messages: shell → game"
+   },
+   {
+    "id": "messages-game--shell",
+    "title": "Messages: game → shell"
+   },
+   {
+    "id": "the-watchdog",
+    "title": "The watchdog"
+   },
+   {
+    "id": "send-limits",
+    "title": "Send limits"
+   },
+   {
+    "id": "inputtracker-counters-become-presses",
+    "title": "InputTracker: counters become presses"
+   },
+   {
+    "id": "call-input-once-per-step",
+    "title": "Call input() once per step"
+   },
+   {
+    "id": "recap-one-tap-end-to-end",
+    "title": "Recap: one tap, end to end"
+   },
+   {
+    "id": "the-rest-of-the-api",
+    "title": "The rest of the API"
+   },
+   {
+    "id": "debug-mode",
+    "title": "Debug mode"
+   },
+   {
+    "id": "try-it-write-a-game-from-scratch",
+    "title": "Try it: write a game from scratch"
+   },
+   {
+    "id": "try-it-break-the-contract",
+    "title": "Try it: break the contract"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 14,
+  "quizCount": 8,
+  "tasks": [
+   "read-starter",
+   "stick-dots",
+   "break-watchdog",
+   "forget-ready",
+   "spam-phones",
+   "open-directly",
+   "trace-from-memory"
+  ]
+ },
+ {
+  "slug": "12-making-games",
+  "title": "Making games",
+  "description": "How a HotTake game is built: a fixed-timestep loop, a pure seeded simulation, a renderer and SDK glue — then you build Tap Race.",
+  "module": 12,
+  "hours": 8,
+  "order": 12,
+  "core": true,
+  "steps": [
+   {
+    "id": "why-a-144-hz-screen-breaks-a-jump",
+    "title": "Why a 144 Hz screen breaks a jump"
+   },
+   {
+    "id": "fix-your-timestep",
+    "title": "Fix your timestep"
+   },
+   {
+    "id": "startloop-real-time-and-its-cap",
+    "title": "startLoop: real time and its cap"
+   },
+   {
+    "id": "startloop-the-accumulator",
+    "title": "startLoop: the accumulator"
+   },
+   {
+    "id": "paused-debug-and-slow-motion",
+    "title": "Paused, debug and slow motion"
+   },
+   {
+    "id": "a-pure-simulation-coin-clash",
+    "title": "A pure simulation: Coin Clash"
+   },
+   {
+    "id": "step-returns-events",
+    "title": "step returns events"
+   },
+   {
+    "id": "the-tuning-table-and-two-platformer-tricks",
+    "title": "The tuning table and two platformer tricks"
+   },
+   {
+    "id": "seeded-randomness",
+    "title": "Seeded randomness"
+   },
+   {
+    "id": "the-renderer-reads-and-interpolates",
+    "title": "The renderer reads and interpolates"
+   },
+   {
+    "id": "mainjs-connect-and-roster",
+    "title": "main.js: connect and roster"
+   },
+   {
+    "id": "mainjs-read-input-once-per-step",
+    "title": "main.js: read input once per step"
+   },
+   {
+    "id": "mainjs-events-the-loop-and-the-end",
+    "title": "main.js: events, the loop and the end"
+   },
+   {
+    "id": "the-kit",
+    "title": "The kit"
+   },
+   {
+    "id": "the-manifest",
+    "title": "The manifest"
+   },
+   {
+    "id": "design-for-a-party-learn-by-playing",
+    "title": "Design for a party: learn by playing"
+   },
+   {
+    "id": "turn-based-and-co-op-games",
+    "title": "Turn-based and co-op games"
+   },
+   {
+    "id": "test-a-simulation-in-node",
+    "title": "Test a simulation in Node"
+   },
+   {
+    "id": "tap-race-the-plan-and-the-small-files",
+    "title": "Tap Race: the plan and the small files"
+   },
+   {
+    "id": "tap-race-simjs",
+    "title": "Tap Race: sim.js"
+   },
+   {
+    "id": "tap-race-mainjs",
+    "title": "Tap Race: main.js"
+   },
+   {
+    "id": "tap-race-tests",
+    "title": "Tap Race: tests"
+   },
+   {
+    "id": "tap-race-load-it-into-hottake",
+    "title": "Tap Race: load it into HotTake"
+   },
+   {
+    "id": "push-further",
+    "title": "Push further"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 21,
+  "quizCount": 10,
+  "tasks": [
+   "run-sim-tests",
+   "tap-race-files",
+   "tap-race-sim",
+   "tap-race-main",
+   "tap-race-tests",
+   "tap-race-load",
+   "break-the-loop",
+   "tune-coin-clash",
+   "tap-race-boost",
+   "tap-race-lower",
+   "tap-race-zip"
+  ]
+ },
+ {
+  "slug": "13-desktop-app-release",
+  "title": "The desktop app and releases",
+  "description": "The thin Tauri layer that turns the host core into an installable Windows app that fixes its own firewall problem and updates itself.",
+  "module": 13,
+  "hours": 4,
+  "order": 13,
+  "core": false,
+  "steps": [
+   {
+    "id": "from-npm-run-dev-to-a-double-click",
+    "title": "From npm run dev to a double-click"
+   },
+   {
+    "id": "the-window-is-just-the-host-screen",
+    "title": "The window is just the host screen"
+   },
+   {
+    "id": "mainrs-start-up",
+    "title": "main.rs: start-up"
+   },
+   {
+    "id": "the-hook-pattern",
+    "title": "The hook pattern"
+   },
+   {
+    "id": "when-the-host-cant-start",
+    "title": "When the host can't start"
+   },
+   {
+    "id": "window-flags",
+    "title": "Window flags"
+   },
+   {
+    "id": "the-firewall-trap",
+    "title": "The firewall trap"
+   },
+   {
+    "id": "fixing-the-firewall-safely",
+    "title": "Fixing the firewall, safely"
+   },
+   {
+    "id": "auto-update-the-flow",
+    "title": "Auto-update: the flow"
+   },
+   {
+    "id": "why-the-signature-matters",
+    "title": "Why the signature matters"
+   },
+   {
+    "id": "making-a-release",
+    "title": "Making a release"
+   },
+   {
+    "id": "debug-vs-release-and-smartscreen",
+    "title": "Debug vs release, and SmartScreen"
+   },
+   {
+    "id": "build-settings-in-cargotoml",
+    "title": "Build settings in Cargo.toml"
+   },
+   {
+    "id": "design-a-hook-of-your-own",
+    "title": "Design a hook of your own"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 14,
+  "quizCount": 8,
+  "tasks": [
+   "port-taken",
+   "firewall-case",
+   "feed-format",
+   "open-url-hook"
+  ]
+ },
+ {
+  "slug": "14-online-play",
+  "title": "Online play",
+  "description": "How a friend in another city joins without a cloud server: Cloudflare Tunnel for the page, STUN and TURN for input, and the rules that keep the internet away from the host screen.",
+  "module": 14,
+  "hours": 3,
+  "order": 14,
+  "core": false,
+  "steps": [
+   {
+    "id": "a-friend-in-another-city",
+    "title": "A friend in another city"
+   },
+   {
+    "id": "three-cloudflare-pieces",
+    "title": "Three Cloudflare pieces"
+   },
+   {
+    "id": "why-not-a-cloud-server",
+    "title": "Why not a cloud server?"
+   },
+   {
+    "id": "the-settings-file",
+    "title": "The settings file"
+   },
+   {
+    "id": "starting-the-tunnel",
+    "title": "Starting the tunnel"
+   },
+   {
+    "id": "reading-cloudflareds-logs",
+    "title": "Reading cloudflared's logs"
+   },
+   {
+    "id": "turn-credentials",
+    "title": "TURN credentials"
+   },
+   {
+    "id": "two-filters-on-one-list",
+    "title": "Two filters on one list"
+   },
+   {
+    "id": "the-phone-side",
+    "title": "The phone side"
+   },
+   {
+    "id": "tunnel-traffic-looks-local",
+    "title": "Tunnel traffic looks local"
+   },
+   {
+    "id": "which-ip-to-trust",
+    "title": "Which IP to trust"
+   },
+   {
+    "id": "drills",
+    "title": "Drills"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 12,
+  "quizCount": 6,
+  "tasks": [
+   "host-over-tunnel",
+   "online-tests",
+   "failure-table"
+  ]
+ },
+ {
+  "slug": "15-library-and-ports",
+  "title": "Library, zip import and ported games",
+  "description": "Reading untrusted files safely: the game library, zip import, dev folders with live reload, and how third-party games were ported into HotTake.",
+  "module": 15,
+  "hours": 3,
+  "order": 15,
+  "core": false,
+  "steps": [
+   {
+    "id": "games-you-didnt-write",
+    "title": "Games you didn't write"
+   },
+   {
+    "id": "routes-and-careful-loading",
+    "title": "Routes and careful loading"
+   },
+   {
+    "id": "zip-slips-and-zip-bombs",
+    "title": "Zip slips and zip bombs"
+   },
+   {
+    "id": "stage-1-read-the-directory-not-the-data",
+    "title": "Stage 1: read the directory, not the data"
+   },
+   {
+    "id": "safe_relative-the-zip-slip-guard",
+    "title": "safe_relative: the zip-slip guard"
+   },
+   {
+    "id": "stage-2-find-the-root-check-the-manifest",
+    "title": "Stage 2: find the root, check the manifest"
+   },
+   {
+    "id": "stage-3-unpack-into-a-staging-folder",
+    "title": "Stage 3: unpack into a staging folder"
+   },
+   {
+    "id": "stage-4-swap-into-place",
+    "title": "Stage 4: swap into place"
+   },
+   {
+    "id": "serving-library-files-resolve",
+    "title": "Serving library files: resolve"
+   },
+   {
+    "id": "dev-folders-and-live-reload",
+    "title": "Dev folders and live reload"
+   },
+   {
+    "id": "manifests-and-licences",
+    "title": "Manifests and licences"
+   },
+   {
+    "id": "ported-games",
+    "title": "Ported games"
+   },
+   {
+    "id": "building-a-port",
+    "title": "Building a port"
+   },
+   {
+    "id": "be-the-attacker",
+    "title": "Be the attacker"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 14,
+  "quizCount": 6,
+  "tasks": [
+   "library-tests",
+   "malicious-zips",
+   "crash-recovery",
+   "read-a-port",
+   "export-tap-race"
+  ]
+ },
+ {
+  "slug": "16-testing-and-performance",
+  "title": "Testing and performance",
+  "description": "The layered tests that keep 71 games and a networked platform working, and the measure-first performance investigation that gave each game its own process.",
+  "module": 16,
+  "hours": 4,
+  "order": 16,
+  "core": false,
+  "steps": [
+   {
+    "id": "no-type-checker-no-qa-team",
+    "title": "No type checker, no QA team"
+   },
+   {
+    "id": "rust-unit-tests-pass-time-in",
+    "title": "Rust unit tests: pass time in"
+   },
+   {
+    "id": "golden-vectors-one-layout-two-languages",
+    "title": "Golden vectors: one layout, two languages"
+   },
+   {
+    "id": "a-real-server-on-port-0",
+    "title": "A real server on port 0"
+   },
+   {
+    "id": "an-integration-test-end-to-end",
+    "title": "An integration test, end to end"
+   },
+   {
+    "id": "node-unit-tests",
+    "title": "Node unit tests"
+   },
+   {
+    "id": "bot-phones",
+    "title": "Bot phones"
+   },
+   {
+    "id": "a-test-that-guards-against-false-passes",
+    "title": "A test that guards against false passes"
+   },
+   {
+    "id": "measure-first-where-the-time-went",
+    "title": "Measure first: where the time went"
+   },
+   {
+    "id": "the-fix-and-the-results",
+    "title": "The fix and the results"
+   },
+   {
+    "id": "what-was-deliberately-not-done",
+    "title": "What was deliberately not done"
+   },
+   {
+    "id": "small-performance-choices",
+    "title": "Small performance choices"
+   },
+   {
+    "id": "the-disk-budget",
+    "title": "The disk budget"
+   },
+   {
+    "id": "try-it",
+    "title": "Try it"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 14,
+  "quizCount": 8,
+  "tasks": [
+   "rename-test",
+   "bot-party",
+   "run-everything",
+   "break-golden",
+   "measure-pause"
+  ]
+ },
+ {
+  "slug": "17-capstone-final-exam",
+  "title": "Capstone and final exam",
+  "description": "Prove it twice: build something that touches every layer, then pass a 30-question exam that asks you to trace, explain and debug the real code.",
+  "module": 17,
+  "hours": 8,
+  "order": 17,
+  "core": false,
+  "steps": [
+   {
+    "id": "prove-it-twice",
+    "title": "Prove it twice"
+   },
+   {
+    "id": "option-a-a-complete-game",
+    "title": "Option A: a complete game"
+   },
+   {
+    "id": "option-b-emotes-the-specification",
+    "title": "Option B: emotes, the specification"
+   },
+   {
+    "id": "option-b-the-checklist",
+    "title": "Option B: the checklist"
+   },
+   {
+    "id": "option-c-rebuild-it-from-scratch",
+    "title": "Option C: rebuild it from scratch"
+   },
+   {
+    "id": "grading-rubric",
+    "title": "Grading rubric"
+   },
+   {
+    "id": "final-exam",
+    "title": "Final exam"
+   },
+   {
+    "id": "what-to-learn-next",
+    "title": "What to learn next"
+   }
+  ],
+  "checks": 6,
+  "quizCount": 30,
+  "tasks": [
+   "option-a",
+   "option-b",
+   "option-c",
+   "grade-yourself",
+   "next-step"
+  ]
+ },
+ {
+  "slug": "decisions",
+  "title": "Decision log",
+  "description": "Every big choice in HotTake: what was chosen, what was rejected, and why — one decision per step.",
+  "module": null,
+  "hours": 1,
+  "order": 99,
+  "core": false,
+  "steps": [
+   {
+    "id": "how-to-use-this-log",
+    "title": "How to use this log"
+   },
+   {
+    "id": "d1-local-first-the-laptop-is-the-server",
+    "title": "D1. Local-first: the laptop is the server"
+   },
+   {
+    "id": "d2-phones-join-in-the-browser-no-app",
+    "title": "D2. Phones join in the browser, no app"
+   },
+   {
+    "id": "d3-rust-for-the-host-core",
+    "title": "D3. Rust for the host core"
+   },
+   {
+    "id": "d4-the-host-never-runs-game-logic",
+    "title": "D4. The host never runs game logic"
+   },
+   {
+    "id": "d5-tauri-for-the-desktop-app",
+    "title": "D5. Tauri for the desktop app"
+   },
+   {
+    "id": "d6-input-over-an-unreliable-unordered-webrtc-data-channel-websocket-as-fallback",
+    "title": "D6. Input over an unreliable, unordered WebRTC data channel, WebSocket as fallback"
+   },
+   {
+    "id": "d7-a-tiny-binary-codec-for-input-json-for-everything-else",
+    "title": "D7. A tiny binary codec for input, JSON for everything else"
+   },
+   {
+    "id": "d8-press-counters-so-a-tap-is-never-lost",
+    "title": "D8. Press counters, so a tap is never lost"
+   },
+   {
+    "id": "d9-seats-a-60-second-reconnect-hold-and-the-leader",
+    "title": "D9. Seats, a 60-second reconnect hold, and the leader"
+   },
+   {
+    "id": "d10-games-in-a-sandboxed-iframe-on-a-second-origin",
+    "title": "D10. Games in a sandboxed iframe on a second origin"
+   },
+   {
+    "id": "d11-online-play-through-cloudflare-tunnel-stun-and-turn",
+    "title": "D11. Online play through Cloudflare Tunnel, STUN and TURN"
+   },
+   {
+    "id": "d12-the-sdk-contract-handshake-ready-watchdog-rate-limits",
+    "title": "D12. The SDK contract: handshake, ready, watchdog, rate limits"
+   },
+   {
+    "id": "d13-the-shell-talks-to-rust-over-a-loopback-websocket-not-tauri-ipc",
+    "title": "D13. The shell talks to Rust over a loopback WebSocket, not Tauri IPC"
+   },
+   {
+    "id": "d14-fixed-timestep-pure-simulations",
+    "title": "D14. Fixed-timestep, pure simulations"
+   },
+   {
+    "id": "d15-ports-keep-the-upstream-source-pinned-plus-an-adapter",
+    "title": "D15. Ports keep the upstream source, pinned, plus an adapter"
+   },
+   {
+    "id": "d16-give-the-game-its-own-renderer-process",
+    "title": "D16. Give the game its own renderer process"
+   },
+   {
+    "id": "d17-patch-a-dependency-instead-of-waiting",
+    "title": "D17. Patch a dependency instead of waiting"
+   },
+   {
+    "id": "d18-learn-by-playing-not-by-reading-rules",
+    "title": "D18. Learn by playing, not by reading rules"
+   },
+   {
+    "id": "quiz",
+    "title": "Quiz"
+   }
+  ],
+  "checks": 0,
+  "quizCount": 8,
+  "tasks": []
+ }
+]

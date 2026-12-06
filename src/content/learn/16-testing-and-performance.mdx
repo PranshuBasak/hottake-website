@@ -1,0 +1,368 @@
+export const meta = { title: "Testing and performance", description: "The layered tests that keep 71 games and a networked platform working, and the measure-first performance investigation that gave each game its own process.", module: 16, hours: 4, order: 16 };
+
+<Step title="No type checker, no QA team">
+HotTake has no type checker on its JavaScript and no QA team. So what stops a change to the codec from silently breaking every phone? A **layered test suite** and a habit of **measuring before optimising**.
+
+```text
+                 ┌──────────────────────────┐
+                 │  bots.mjs vs a real host │  few, slow: "does a whole round work?"
+                 │  + headless Edge (CDP)   │
+               ┌─┴──────────────────────────┴─┐
+               │ Rust integration tests        │  real sockets, real server, port 0
+               │ (tests/integration.rs,        │
+               │  tests/library.rs)            │
+             ┌─┴──────────────────────────────┴─┐
+             │ Unit tests: Rust #[cfg(test)] in  │  many, fast, pure functions
+             │ every module; Node tests/js/*.mjs │
+             └──────────────────────────────────┘
+```
+
+Two commands run almost everything:
+
+```powershell
+npm test
+cargo test --workspace
+```
+
+The rule that makes it possible, seen in every module: **put logic in pure functions** (`Room`, `menu_allowed`, `decide`, `classify`, `screenFor`, every game's `sim.js`, `tournament.js`). Pure code is tested directly; the I/O around it is thin.
+
+<Check
+  q="Why are there many more unit tests than bot tests?"
+  options={["Bot tests are forbidden in CI", "Unit tests on pure functions are fast and precise; a bot run is slow and only says whether a whole round worked", "Bots can't test Rust", "Unit tests find more bugs per line"]}
+  answer={1}
+  explain="The pyramid: lots of cheap, pinpoint tests at the bottom; a few expensive end-to-end checks at the top."
+/>
+</Step>
+
+<Step title="Rust unit tests: pass time in">
+Every Rust module ends with a test module compiled only for `cargo test`:
+
+```rust
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reconnect_within_hold_keeps_seat_without_key() {
+        let mut r = room();
+        let a = r.admit(req("A"), Path::WebSocket).unwrap();
+        let t0 = Instant::now();
+        r.disconnect(&a.player_id, t0);
+        assert!(r.sweep(t0 + Duration::from_secs(59)).is_empty());
+        // …
+    }
+}
+```
+
+In [room.rs](gh:crates/host-core/src/room.rs), `disconnect` and `sweep` take `now: Instant` as an argument instead of calling `Instant::now()` inside. The test "waits" 59 seconds instantly by passing `t0 + 59 s`. **Pass time in; don't read the clock inside logic.** Same idea: `_clock` in `startLoop`, `env` in the SDK's `Party` constructor.
+
+Test names are sentences (`full_room_gives_the_longest_disconnected_seat_to_a_newcomer`): when one fails, the name says which rule broke.
+
+```powershell
+cargo test -p host-core room::
+```
+
+<Check
+  q="Why do `Room::disconnect` and `Room::sweep` take `now` as an argument?"
+  options={["It's faster than reading the clock", "So tests can simulate 59 or 60 seconds passing instantly and deterministically", "Rust has no clock in libraries", "For time zones"]}
+  answer={1}
+  explain="Logic that reads the real clock forces tests to sleep. Logic that receives time can be tested at any moment in an instant."
+/>
+</Step>
+
+<Step title="Golden vectors: one layout, two languages">
+The binary codec exists twice: [protocol.rs](gh:crates/host-core/src/protocol.rs) and [codec.js](gh:web/shared/codec.js). If they ever disagree, input silently breaks. So both suites assert the **same literal bytes** — a "golden vector":
+
+```rust
+// protocol.rs
+let p = InputPacket { seq: 0x1234, buttons: 0b0101, stick_x: -127, stick_y: 127, stick2: None, presses: [1, 2, 255, 0] };
+assert_eq!(p.encode(), vec![2, 0x34, 0x12, 5, 0x81, 0x7f, 1, 2, 255, 0]);
+```
+
+```js
+// tests/js/codec.test.mjs — "Same golden bytes as crates/host-core/src/protocol.rs tests"
+const bytes = encodeInput({ seq: 0x1234, buttons: 0b0101, x: -1, y: 1, presses: [1, 2, 255, 0] });
+assert.deepEqual([...bytes], [2, 0x34, 0x12, 5, 0x81, 0x7f, 1, 2, 255, 0]);
+```
+
+Change the layout in one language and one of the two suites fails. The same trick covers manifests: `every_builtin_manifest_is_valid` in Rust and [tests/js/manifests.test.mjs](gh:tests/js/manifests.test.mjs) in Node check the same rules over every built-in game.
+
+<Callout kind="decision" title="D7 · A tiny binary codec for input, JSON for everything else">
+Golden vectors are what keep two hand-written codecs in lockstep. [Read the decision](/learn/decisions#d7-a-tiny-binary-codec-for-input-json-for-everything-else).
+</Callout>
+
+<Check
+  q="Why is the same literal byte list written in both `protocol.rs` and `codec.test.mjs`?"
+  options={["To test the compiler", "It pins both codecs to one byte layout: changing either codec breaks its own suite, so nobody can drift one side by accident", "Because Rust can't import JavaScript", "For speed"]}
+  answer={1}
+  explain="Each suite checks its codec against the same golden bytes. Changing the layout means consciously changing the vector in both places."
+/>
+</Step>
+
+<Step title="A real server on port 0">
+[crates/host-core/tests/integration.rs](gh:crates/host-core/tests/integration.rs) (about 1000 lines) starts the real host and talks to it with a WebSocket client library (`tokio-tungstenite`):
+
+```rust
+async fn server() -> Running {
+    start(Config { http_port: 0, games_port: 0, lan: false, config_dir: None, ..Default::default() }).await.expect("server starts")
+}
+```
+
+- **Port 0** asks the operating system for any free port, so tests run in parallel and never clash with a HotTake already running on 47801. `Running.http_addr` reports the port actually chosen.
+- `lan: false` binds to loopback only: no firewall prompt, no LAN exposure during tests.
+- `config_dir: None` turns the library off; [tests/library.rs](gh:crates/host-core/tests/library.rs) instead gives each test its own temporary config folder.
+
+<Check
+  type="multi"
+  q="What does `http_port: 0` give the integration tests? (Pick all that apply.)"
+  options={["Tests can run in parallel", "No clash with a HotTake already on 47801", "Encrypted connections", "The OS picks a free port, reported in `Running.http_addr`"]}
+  answer={[0, 1, 3]}
+  explain="Port 0 means “any free port”. Encryption has nothing to do with it."
+/>
+</Step>
+
+<Step title="An integration test, end to end">
+Helpers turn protocol steps into one-liners: `connect(&running, "/ws")`, `join(&running, "Ana", None)` (hello with the room key, wait for `welcome`), `next_json(&mut ws, "room")` (skip frames until one with that `t`), each wrapped in a 3-second timeout so a broken test fails instead of hanging.
+
+```rust
+#[tokio::test]
+async fn phone_input_reaches_shell_with_seat() {
+    let running = server().await;
+    let mut shell = connect(&running, "/host/ws").await;
+    next_json(&mut shell, "room").await;
+    let (_a, wa) = join(&running, "Ana", None).await;
+    let (mut b, wb) = join(&running, "Ben", None).await;
+    assert_eq!((wa["seat"].as_u64(), wb["seat"].as_u64()), (Some(0), Some(1)));
+
+    let pkt = InputPacket { seq: 9, buttons: 1, stick_x: 127, stick_y: 0, stick2: None, presses: [3, 0, 0, 0] };
+    b.send(Message::Binary(pkt.encode().to_vec().into())).await.unwrap();
+    assert_eq!(next_binary(&mut shell).await, pkt.shell_frame(1));
+}
+```
+
+Skim the other `async fn` names: input forwarding, ping echo, join auth and rate limits, reconnect and epochs, the ninth phone, local players, routes and covers, the security guards (`host_socket_rejects_foreign_origins_and_hosts`, `games_origin_refuses_foreign_host_names`, `kicked_phone_cannot_inject_input`), a **real WebRTC data channel** (`webrtc_data_channel_opens_and_echoes_pings`), pause and leader-only actions, and the desktop hooks with test closures.
+
+<Task id="rename-test" title="Write an integration test">
+In `integration.rs`, add a test: a phone joins, the shell sends `{"t":"rename","playerId":…,"name":"Zed"}`, and the next `room` message shows the new name.
+
+```powershell
+cargo test -p host-core --test integration rename
+```
+
+(There is a similar test, `shell_can_rename_and_recolour_in_the_lobby_only`; write yours before reading it.)
+</Task>
+
+<Check
+  q="Ben joined second. What does the shell receive when Ben's phone sends `pkt`?"
+  options={["`pkt.encode()` unchanged", "`pkt.shell_frame(1)`: the same packet with Ben's seat, 1, inserted as byte 1", "A JSON message", "Nothing until Ana sends input"]}
+  answer={1}
+  explain="The hub adds the seat the connection owns; the phone never says who it is."
+/>
+</Step>
+
+<Step title="Node unit tests">
+[tests/js/](gh:tests/js/) has about 115 test files. `npm test` runs them all with Node's built-in [test runner](https://nodejs.org/api/test.html); [register.mjs](gh:tests/js/register.mjs) installs [resolve-hooks.mjs](gh:tests/js/resolve-hooks.mjs) so browser paths like `/shared/codec.js` load from the repo.
+
+| Kind | Examples | What they protect |
+|---|---|---|
+| One file per game | `sim.test.mjs` (Coin Clash), `ludo.test.mjs`, `night-siege.test.mjs` | Rules, scoring, determinism |
+| Kit | `kit.test.mjs`, `platformer.test.mjs`, `loop-debug.test.mjs`, `quality.test.mjs` | Shared helpers every game relies on |
+| Platform | `sdk.test.mjs`, `pad.test.mjs`, `rtc-retry.test.mjs`, `store.test.mjs`, `tournament*.test.mjs`, `nav.test.mjs` | SDK input tracking, pad state, retry timing, shell state |
+| Protocol | `codec.test.mjs` | Golden vectors |
+| Catalogue | `manifests.test.mjs`, `engine-isolation.test.mjs`, `ports-pipeline*.test.mjs` | Every manifest valid; engines stay in their own game; the port build checks |
+
+```powershell
+node --import ./tests/js/register.mjs --test tests/js/tournament.test.mjs
+```
+
+<Check
+  q="A test imports `/shared/codec.js`, a browser URL path. How does Node find the file?"
+  options={["Node has a built-in web server", "`register.mjs` installs a resolve hook that maps `/shared/` to `web/shared/` in the repo", "The test downloads it from the host", "It's copied into `tests/`"]}
+  answer={1}
+  explain="`resolve-hooks.mjs` maps the browser's absolute paths onto repo folders, so tests load the exact code the browser runs."
+/>
+</Step>
+
+<Step title="Bot phones">
+[tests/e2e/bots.mjs](gh:tests/e2e/bots.mjs) pretends to be several phones. Each bot does what the real controller does: fetches the room key from `/host/room.json` (loopback-only, so bots must run on the laptop), opens `/ws`, sends `hello`, and on `welcome` sends binary input from the real `encodeInput` (30 per second) and pings with `encodePing`, measuring round-trip time. The leader bot can press `nav` keys to reach a game and `start` it.
+
+Games only run while a host screen is open, so the full setup is three terminals:
+
+```powershell
+npm run dev
+```
+
+```powershell
+msedge --headless=new --remote-debugging-port=9333 --force-prefers-reduced-motion --no-first-run --user-data-dir=$env:TEMP\ht-edge http://127.0.0.1:47801/host/
+```
+
+```powershell
+node tests/e2e/bots.mjs 4 0 http://127.0.0.1:47801 --start --game=coin-clash --until-end
+```
+
+Arguments: 4 bots, a run time in seconds (0 is fine with `--until-end`, which waits for the round), the host's base URL; `--start` makes the leader start, `--game` picks it, `--until-end` waits for the result. Exit code 0 is a pass. The run prints packets sent and latency (p50/p95/max) per bot.
+
+<Task id="bot-party" title="Run a bot party">
+Run the three-terminal setup. Then try it with your Tap Race loaded as a dev folder (needs Developer mode in the host page: easier with a visible browser window). Does it pass `--until-end`? If it ends in under 35 s, why?
+</Task>
+
+<Check
+  q="Why can't a bot on another computer fetch the room key from `/host/room.json`?"
+  options={["It's encrypted", "`/host/*` is loopback-only (`host_guard`), so only processes on the laptop can read it", "The key changes every second", "Bots don't support HTTP"]}
+  answer={1}
+  explain="The same guard that protects the host screen protects the key."
+/>
+</Step>
+
+<Step title="A test that guards against false passes">
+The shell's watchdog sends a game that never becomes ready back to the lobby after 30 s. To the bots that looks exactly like a game that ended. So [round-check.mjs](gh:tests/e2e/round-check.mjs) fails any round shorter than `MIN_ROUND_S = 35` unless `--allow-short` is given, for games that genuinely end fast (random bots die quickly in Laser Dodge). With `--cdp=9333` and Developer mode, a `Watchdog:` line in the host's console also fails the run.
+
+Two more automation hooks: the debug dock has its own **Bots** tab (local seats driven through the same input path as keyboard players, so games can't tell them apart), and `--training`/`--tutorial` read a game's debug state over the Chrome DevTools Protocol to steer bots through a tutorial.
+
+<Callout kind="warn" title="Don't disable the GPU">
+Don't add `--disable-gpu` to the headless Edge: software WebGL runs about 6 fps and the 3D games time out.
+</Callout>
+
+<Check
+  q="Why does a bot round shorter than 35 seconds fail by default?"
+  options={["Short rounds are boring", "The 30 s ready watchdog bouncing a broken game back to the lobby would otherwise look like a finished round", "Bots need 35 s to connect", "Results take 35 s to render"]}
+  answer={1}
+  explain="The check stops a broken game from counting as a pass. Use `--allow-short` only for games that really end that fast."
+/>
+</Step>
+
+<Step title="Measure first: where the time went">
+[docs/perf/2026-11-21-multicore.md](gh:docs/perf/2026-11-21-multicore.md) is a model report. Its **method**: Night Siege (the heaviest game) with 8 bot phones, the host screen in Edge (same engine as WebView2), 20-second windows, measured by [tests/e2e/perf-probe.mjs](gh:tests/e2e/perf-probe.mjs) over the DevTools protocol.
+
+**Where the time went:**
+
+- The shell (`:47801`) and the game (`:47802`) are different *origins* but the same *site* (same scheme and host), so Chromium put them in **one renderer process with one main thread**, 34–59% busy.
+- A JavaScript profile put ~95% of that in the game's canvas drawing; the fixed-step simulation was ~5%; the shell under 1%.
+- A paused game still redrew 60 times a second: 42–62% of a core plus 28–40% GPU.
+- The Rust host used 2.6–5%. Not the problem.
+
+<Check
+  q="Before the fix, what used most of the shared main thread?"
+  options={["The Rust host", "The game's canvas drawing (~95%)", "The simulation", "The shell's UI"]}
+  answer={1}
+  explain="The obvious suspect, Rust, was innocent. Only measuring showed that drawing dominated."
+/>
+</Step>
+
+<Step title="The fix and the results">
+Two changes:
+
+- The games origin sends `Origin-Agent-Cluster: ?1` (`game_file` in [http.rs](gh:crates/host-core/src/http.rs)). Chromium then gives the game frame its **own process and main thread**. No game changed, because games already talk only through `postMessage`/`MessagePort`, which work across processes.
+- Paused games redraw at most every 200 ms (`PAUSED_RENDER_MS` in `loop.js`).
+
+**Results:**
+
+| Measure | Before | After |
+|---|---|---|
+| Shell main thread busy | 34–59% | **3–5%** |
+| Worst shell frame | 33–67 ms | **18 ms** |
+| Paused renderer CPU | 42–62% | **11–13%** |
+| Paused GPU | 28–40% | **3–4%** |
+
+Total work while playing is about the same — but the shell no longer queues behind the game.
+
+<Callout kind="decision" title="D16 · Give the game its own renderer process">
+A platform-level fix, measured first, with no game changes. [Read the decision](/learn/decisions#d16-give-the-game-its-own-renderer-process).
+</Callout>
+
+<Check
+  type="input"
+  q="Which response header gave the game frame its own process?"
+  answer={["Origin-Agent-Cluster", "Origin-Agent-Cluster: ?1", "origin-agent-cluster"]}
+  placeholder="Header-Name"
+  explain="`Origin-Agent-Cluster: ?1` on the games origin asks Chromium for a separate agent cluster, and so a separate renderer process."
+/>
+</Step>
+
+<Step title="What was deliberately not done">
+The report also lists what it **didn't** do, and why:
+
+- **Web Worker simulations** — only ~5% of the frame, and every renderer reads the world directly.
+- **OffscreenCanvas** — would mean rewriting every game.
+- **A slower phone send loop** — it costs ~3% of a core at 8 phones and buys robustness: one lost packet costs 16 ms, not a stall.
+- **More Rust threads** — Tokio is already multi-threaded and nearly idle.
+
+The lessons: **measure first**; **change the architecture, not the games** when a platform-level fix exists; **write down what you didn't do** so nobody re-tries it blind.
+
+<Check
+  type="multi"
+  q="Which ideas did the performance pass reject? (Pick all that apply.)"
+  options={["Moving simulations into Web Workers", "Rewriting games for OffscreenCanvas", "Slowing the phones' 16 ms send loop", "Giving the game its own process"]}
+  answer={[0, 1, 2]}
+  explain="The separate process was the fix. The other three were rejected: small gain, huge rewrite, or lost robustness."
+/>
+</Step>
+
+<Step title="Small performance choices">
+Choices you have already met:
+
+- `tcp.set_nodelay(true)` in `lib.rs` disables **Nagle's algorithm**, which would otherwise batch small writes for up to ~40 ms — fatal for 10-byte input frames.
+- Unreliable, unordered WebRTC for input (Module 07).
+- The lobby's background shader is capped at 30 fps and stopped during games.
+
+<Check
+  q="What does `set_nodelay(true)` change, and why does HotTake need it?"
+  options={["It disables TLS for speed", "It turns off Nagle's algorithm, which delays small TCP writes to batch them; tiny input frames must go out at once", "It raises the socket buffer size", "It makes WebRTC faster"]}
+  answer={1}
+  explain="Nagle trades latency for fewer packets. For 10-byte frames every millisecond matters more than packet count."
+/>
+</Step>
+
+<Step title="The disk budget">
+Rust builds are large. The project rule: build and debug leftovers stay under **10 GB**. [scripts/disk-budget.mjs](gh:scripts/disk-budget.mjs) counts `target/debug`, `target/test-build`, `target/tmp`, `vendor/*/target`, port `node_modules` and `dist`; `target/release` (the shipped app) is never counted or cleaned.
+
+```powershell
+npm run disk
+```
+
+At 8 GB or more, `npm run disk -- --clean` deletes port `node_modules`, then `target/debug`, then `target/test-build`, until under 8 GB. With the dev profile in the root `Cargo.toml` (Module 13), this keeps a laptop usable.
+
+<Check
+  q="Which folder does the disk budget never count or clean?"
+  type="input"
+  answer={["target/release", "target\\release", "release"]}
+  placeholder="a folder"
+  explain="`target/release` holds the shipped exe and installer."
+/>
+</Step>
+
+<Step title="Try it">
+<Task id="run-everything" title="Run everything">
+Run `npm test` and `cargo test --workspace`. Note the counts and the slowest Rust test.
+</Task>
+
+<Task id="break-golden" title="Break a golden vector">
+In `codec.js`, change `dv.setUint16(1, seq & 0xffff, true)` to `false` (big-endian). Run `npm test`. Which tests fail? Would the Rust tests notice? Revert, and explain why both suites need the same bytes.
+</Task>
+
+<Task id="measure-pause" title="Measure a pause">
+With a game running in a normal Edge window, open the browser task manager (Shift+Esc), watch the game frame's process CPU, then press Esc on the host screen. How much does it drop?
+</Task>
+
+<Check
+  q="You flip `codec.js` to big-endian and run only `cargo test`. What happens?"
+  options={["The Rust golden test fails", "Rust tests still pass: they test `protocol.rs`, not `codec.js`; only `npm test` catches it", "Both fail", "Cargo refuses to build"]}
+  answer={1}
+  explain="Each suite guards its own codec against the shared golden bytes. You need both suites in CI."
+/>
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "Why do `Room::disconnect` and `Room::sweep` take `now` as an argument?", options: ["To support time zones", "So tests can simulate time passing instantly and deterministically", "Because `Instant::now()` is slow", "For logging"], answer: 1, explain: "No sleeping, no real clock: the test passes `t0 + 59 s` and checks the rule." },
+    { q: "What is a golden vector, and which two files share HotTake's?", options: ["A random test input; `room.rs` and `store.js`", "A fixed input → expected bytes pair asserted in tests; `protocol.rs` and `tests/js/codec.test.mjs`", "A benchmark; `bots.mjs` and `perf-probe.mjs`", "A manifest; `manifest.rs` and `manifests.test.mjs`"], answer: 1, explain: "The same literal bytes in both suites keep the Rust and JS codecs identical." },
+    { q: "Why do integration tests use port 0 and `lan: false`? (Pick all that apply.)", type: "multi", options: ["The OS picks a free port, so tests run in parallel", "No clash with a running HotTake", "Loopback only: no firewall prompt, no LAN exposure", "It makes WebRTC unreliable on purpose"], answer: [0, 1, 2], explain: "Isolation and parallelism; nothing to do with WebRTC." },
+    { q: "How do bots get the room key?", type: "input", answer: ["/host/room.json", "GET /host/room.json", "host/room.json"], placeholder: "a path", explain: "`GET /host/room.json`, loopback-only, so bots must run on the laptop." },
+    { q: "Why does a bot round shorter than 35 seconds fail by default?", options: ["Bots are slow to join", "A 30 s watchdog bounce would otherwise look like a finished round", "Phones time out after 35 s", "Scores need 35 s"], answer: 1, explain: "`round-check.mjs` guards against false passes; `--allow-short` is for games that truly end fast." },
+    { q: "Before the multicore pass, why did the shell and the game share one main thread?", options: ["WebView2 has only one thread", "`127.0.0.1:47801` and `:47802` are the same site, so Chromium kept them in one renderer process", "The game was in the same file", "Tokio pinned them together"], answer: 1, explain: "Different origins, same site. `Origin-Agent-Cluster: ?1` split them." },
+    { q: "Which of these were deliberately not done? (Pick all that apply.)", type: "multi", options: ["Web Worker simulations", "OffscreenCanvas rewrites", "A slower phone send loop", "Paused games redrawing at 5 fps"], answer: [0, 1, 2], explain: "The 5 fps paused redraw was done. The rest were rejected for small gain, huge rewrites, or lost robustness." },
+    { q: "What does `set_nodelay(true)` do?", options: ["Disables Nagle's algorithm so small TCP writes go out immediately", "Disables the 15 s idle timeout", "Turns off WebSocket compression", "Skips TLS"], answer: 0, explain: "Without it, tiny input frames could wait tens of milliseconds to be batched." },
+  ]}
+/>
+</Step>

@@ -1,0 +1,613 @@
+export const meta = { title: "The async host", description: "How one Rust process serves eight phones and a host screen at once: Tokio tasks, the shared Hub, bounded queues and one task per connection.", module: 6, hours: 7, order: 6 };
+
+<Step title="Eight phones, one process">
+Picture a party: eight phones are connected, the host screen is open, and a timer is counting down someone's reconnect hold. At any instant the host is *waiting* on a dozen things — a packet from phone 3, a timer, a socket that's busy sending.
+
+One thread per waiting thing would work, but threads are heavy. **Async** lets a handful of threads juggle thousands of waiting things.
+
+- An `async fn` returns a **future**: work that can pause at each `.await` and resume later.
+- **Tokio** is the **runtime** that drives futures, on a pool of worker threads (the `rt-multi-thread` feature in [Cargo.toml](gh:crates/host-core/Cargo.toml)).
+- A **task** is a future handed to the runtime with `tokio::spawn(...)`. Tasks run concurrently, like lightweight threads.
+
+This module follows four files: [lib.rs](gh:crates/host-core/src/lib.rs), [hub.rs](gh:crates/host-core/src/hub.rs), [phone.rs](gh:crates/host-core/src/phone.rs) and [shell.rs](gh:crates/host-core/src/shell.rs), plus the router in [http.rs](gh:crates/host-core/src/http.rs).
+
+<Check
+  q="Why does the host use async tasks instead of one OS thread per phone?"
+  options={["Threads can't read from sockets", "Tasks are lightweight, so a few threads can juggle many waiting connections", "Rust doesn't support threads", "Async code runs on the GPU"]}
+  answer={1}
+  explain="Most of the time every connection is just waiting. Async lets a small thread pool drive all of them."
+/>
+</Step>
+
+<Step title="The Tokio toolbox">
+| Tool | What it does |
+|---|---|
+| `tokio::spawn(fut)` | Run an async task on the runtime's workers |
+| `spawn_blocking(f)` | Run ordinary *blocking* code (reading a big folder, unzipping) on a separate thread pool |
+| `tokio::select!` | Wait on several futures; run the branch of whichever finishes first |
+| `timeout(d, fut)` | Give up on `fut` after `d` |
+| `interval(d)` | Tick every `d` — an async repeating timer |
+| `mpsc` channel | Pass values between tasks. A *bounded* one has a capacity; `try_send` fails instead of waiting when full |
+
+<Callout kind="warn" title="The golden rule">
+**Never block inside async code.** Holding a lock across an `.await`, or doing slow file I/O without `spawn_blocking`, stalls a worker thread — and every task scheduled on it.
+</Callout>
+
+<Check
+  q="The host needs to walk a game folder with thousands of files. Which tool keeps the async workers free?"
+  options={["`tokio::spawn`", "`spawn_blocking`", "`tokio::select!`", "`interval`"]}
+  answer={1}
+  explain="Walking a folder is blocking file I/O. `spawn_blocking` moves it to a separate thread pool."
+/>
+</Step>
+
+<Step title="start(): binding the ports">
+`host_core::start(config)` is called by both the headless binary and the desktop app:
+
+```rust
+pub async fn start(config: Config) -> Result<Running> {
+    install_crypto_provider();
+    let bind_ip = if config.lan { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
+    let http = TcpListener::bind((bind_ip, config.http_port)).await
+        .with_context(|| format!("could not open port {} (is HotTake already running?)", config.http_port))?;
+    let games = TcpListener::bind((Ipv4Addr::LOCALHOST, config.games_port)).await
+        .with_context(|| format!("could not open port {}", config.games_port))?;
+    // …
+    let room = Room::new(room::random_code(), room::random_key());
+    // … HostInfo, online, library (loaded with spawn_blocking) …
+    let hub = Arc::new(Hub::with_online(room, info, online)
+        .with_fullscreen(…).with_pick_folder(…).with_updates(…).with_library(library));
+```
+
+1. The **main port** binds `0.0.0.0` (`UNSPECIFIED`, every adapter) so phones can reach it. The **games port** binds `127.0.0.1` only. Tests pass port `0`: "any free port".
+2. `with_context` (from `anyhow`) wraps the OS error in a sentence a person understands.
+3. The room gets a fresh code and key; the **Hub** wraps it inside an `Arc` — a thread-safe shared pointer, cloned into every task.
+4. The `with_…` builder methods plug in hooks only the desktop app provides. The headless server leaves them `None`.
+
+<Check
+  q="Why does the games port bind 127.0.0.1 while the main port binds 0.0.0.0?"
+  options={["127.0.0.1 is faster", "Games are only ever loaded by the host screen on this computer, so the network never needs to reach them", "Phones load games directly", "Windows only allows one public port"]}
+  answer={1}
+  explain="Phones get controller layouts over /ws and never load games. Binding loopback makes the games origin unreachable from the LAN."
+/>
+</Step>
+
+<Step title="start(): the background tasks">
+After building the Hub, `start()` spawns these and returns:
+
+| Task | Every | Job |
+|---|---|---|
+| LAN watcher | 3 s (`LAN_REFRESH`) | Re-read network adapters with `spawn_blocking`; if the join addresses changed, `publish_shell()` |
+| Main server | — | `axum::serve(http, main_app)`: phone site, `/ws`, `/host/*` |
+| Games server | — | `axum::serve(games, games_app)`: `/games/*`, `/sdk/*` |
+| Dev-folder poll | 1 s (`FOLDER_POLL`) | Check dev folders for edits, send `LibraryChanged` to the shell |
+| Sweeper | 1 s | `room.sweep(Instant::now())`; if anyone expired, `publish_all()` |
+
+The sweeper bridges Module 05's pure `sweep(now)` and real time:
+
+```rust
+let sweeper = hub.clone();
+tokio::spawn(async move {
+    let mut tick = tokio::time::interval(Duration::from_secs(1));
+    loop {
+        tick.tick().await;
+        let expired = sweeper.room.lock().unwrap().sweep(Instant::now());
+        if !expired.is_empty() {
+            tracing::info!(count = expired.len(), "reconnect hold expired");
+            sweeper.publish_all();
+        }
+    }
+});
+```
+
+The lock is taken, used and dropped in one statement — *before* `publish_all()` runs. `start()` also sets `TCP_NODELAY` on every connection (no Nagle batching of tiny frames) and serves with `into_make_service_with_connect_info::<SocketAddr>()` so handlers can see the peer's IP (for rate limiting and loopback checks). It returns `Running { hub, http_addr, games_addr, shell_url }`.
+
+<Check
+  type="input"
+  q="How often, in seconds, does the sweeper check for expired reconnect holds?"
+  answer={["1", "1 s", "one", "1 second", "every second"]}
+  placeholder="seconds"
+  explain="Every second: `interval(Duration::from_secs(1))`. The LAN watcher runs every 3 s, the dev-folder poll every 1 s."
+/>
+</Step>
+
+<Step title="Axum: from URL to handler">
+[Axum](https://docs.rs/axum/latest/axum/) maps routes to async functions. `main_router` in `http.rs`:
+
+```rust
+pub fn main_router(hub: Arc<Hub>) -> Router {
+    let host = Router::new()
+        .route("/host/ws", get(shell_ws))
+        .route("/host/catalog.json", get(catalog))
+        // … more /host routes …
+        .layer(middleware::from_fn_with_state(hub.clone(), host_guard));
+    Router::new()
+        .route("/", get(|| async { web("controller/index.html") }))
+        .route("/ws", get(phone_ws))
+        // … controller, shared, vendor files …
+        .merge(host)
+        .with_state(hub)
+}
+```
+
+`.layer(...)` wraps every `/host` route in **middleware** (`host_guard`, Module 08). `.with_state(hub)` hands the `Arc<Hub>` to handlers through the `State` extractor. A WebSocket route:
+
+```rust
+async fn phone_ws(ws: WebSocketUpgrade, ConnectInfo(addr): ConnectInfo<SocketAddr>,
+                  headers: HeaderMap, State(hub): State<Arc<Hub>>) -> Response {
+    let (ip, online) = client_origin(addr.ip(), &headers);
+    // …
+    ws.max_message_size(MAX_WS_MESSAGE).on_upgrade(move |socket| phone::handle_phone(socket, hub, ip, online))
+}
+```
+
+The handler returns `101 Switching Protocols` straight away; `on_upgrade` then runs `handle_phone` as a **new task that owns the socket** for as long as the phone stays. One task per connection is the whole concurrency model.
+
+<Check
+  q="What runs a phone's session after the WebSocket upgrade?"
+  options={["The router itself, inside the HTTP handler", "A new task started by `on_upgrade`, running `handle_phone`", "The sweeper task", "One shared task that loops over all phones"]}
+  answer={1}
+  explain="`on_upgrade` spawns `handle_phone` as its own task. One task per connection."
+/>
+</Step>
+
+<Step title="The Hub: one object every task shares">
+```rust
+pub struct Hub {
+    pub room: Mutex<Room>,                        // Module 05
+    pub info: HostInfo,                           // ports and URLs, never changes
+    pub online: crate::online::Online,
+    lan: Mutex<Vec<LanAddr>>,
+    phones: Mutex<HashMap<String, PhoneConn>>,    // playerId → live connection
+    shell: Mutex<Option<ShellConn>>,              // the one host screen, if connected
+    stage: Mutex<Stage>,                          // phase, game, controller layouts
+    failed_joins: Mutex<HashMap<IpAddr, (u32, Instant)>>,
+    next_conn: AtomicU64,
+    // … desktop hooks …
+    pub library: Option<tokio::sync::Mutex<crate::library::Library>>,
+}
+```
+
+`Stage` is what phones need to draw the right screen: the phase (`lobby`, `playing`, `paused`), the game, the selected game, the tournament card, the vibration setting and the **controller layouts** (one for everyone plus per-player overrides).
+
+`set_phase` has one subtle rule: going `paused → playing` **keeps** the layouts, so resuming is instant; entering the lobby or starting a new game resets them.
+
+`next_conn` is an `AtomicU64`: a counter many tasks increment with `fetch_add`, no lock needed.
+
+<Check
+  q="A game is paused and then resumed. What happens to the controller layouts?"
+  options={["They reset to the lobby layout", "They are kept, so resume needs no re-layout", "Every phone must rejoin", "They are re-sent from the game"]}
+  answer={1}
+  explain="`set_phase` keeps layouts on paused → playing. Entering the lobby or starting from the lobby resets them."
+/>
+</Step>
+
+<Step title="Which mutex, and the lock order">
+The header of `hub.rs` states the policy:
+
+```rust
+//! Locks are std mutexes held only for short, non-async sections.
+//! Lock order when two are needed: `phones` before `room` (see `admit_phone`, `disconnect_phone`).
+```
+
+- **`std::sync::Mutex`** is fast and fine in async code *as long as you never `.await` while holding it*. Every Hub method locks, does microseconds of work, unlocks.
+- **`tokio::sync::Mutex`** can be held across `.await`. It's slower, so only `library` uses it — an import holds it while unpacking a zip for seconds.
+- **Lock order.** If task A locks `phones` then `room`, and task B locks `room` then `phones`, each can wait for the other forever: a **deadlock**. One global order (`phones` → `room`) makes that impossible.
+
+<Check
+  type="multi"
+  q="Which statements about the Hub's locks are true? (Pick all that apply.)"
+  options={["A std mutex must never be held across an `.await`", "`library` uses a tokio mutex because an import holds it for seconds", "Taking `room` then `phones` is fine as long as it's quick", "A fixed lock order prevents deadlocks"]}
+  answer={[0, 1, 3]}
+  explain="The order is always `phones` before `room`. Breaking it — even briefly — reopens the door to deadlock."
+/>
+</Step>
+
+<Step title="Bounded queues and backpressure">
+Each phone gets a **bounded** channel for outgoing frames. Writing straight to a slow phone's socket could wait — and nobody should wait for one slow phone.
+
+```rust
+pub const PHONE_QUEUE: usize = 512;
+pub const SHELL_QUEUE: usize = 16384;
+
+impl PhoneConn {
+    fn send(&self, frame: Frame) {
+        if let Err(TrySendError::Full(_)) = self.tx.try_send(frame) {
+            tracing::warn!(conn = self.id, "phone is not reading; disconnecting");
+            self.cancel.notify_one();
+        }
+    }
+}
+```
+
+Try it: slow a phone down until it stops reading, and watch what the host does.
+
+<Backpressure />
+
+This is **backpressure with a hard limit**: memory per phone is bounded, and one bad phone can't slow the others. The shell's queue is much deeper (16384) because the host screen is local and fast; if it ever overflows (a frozen tab), frames are simply dropped.
+
+<Check
+  q="A phone's tab crashes but its socket stays open. What happens when its queue reaches 512 frames?"
+  options={["The host buffers more frames in memory", "The host waits until the phone reads again", "`try_send` fails, the host fires `cancel`, and that phone's session ends", "The other phones slow down to match"]}
+  answer={2}
+  explain="`try_send` never waits. A full queue triggers `cancel`, ending that one session. Everyone else is unaffected."
+/>
+</Step>
+
+<Step title="The writer task">
+Anyone — the shell task, the sweeper, another phone's task — calls `send`, which drops a frame in the queue **without waiting**. A dedicated **writer task** per connection drains the queue into the socket:
+
+```rust
+pub async fn writer(mut sink: SplitSink<WebSocket, Message>, mut rx: mpsc::Receiver<Frame>) {
+    while let Some(frame) = rx.recv().await {
+        let res = match frame {
+            Frame::Text(t) => sink.send(Message::Text(t.into())).await,
+            Frame::Binary(b) => sink.send(Message::Binary(b.into())).await,
+            Frame::Close(reason) => { /* send close 4000 + reason */ break; }
+        };
+        if res.is_err() { break; }
+    }
+}
+```
+
+`Frame::Close(reason)` sends WebSocket close code **4000** with a reason string: `"kicked"`, `"replaced"`, `"full"`, … The phone reads that reason to decide whether to reconnect (Module 09).
+
+<Check
+  type="input"
+  q="Which WebSocket close code does the host use when it closes a phone on purpose?"
+  answer={["4000"]}
+  placeholder="a number"
+  explain="Close code 4000, with the reason (kicked, replaced, full, bad-key, slow-down…) as the close reason string."
+/>
+</Step>
+
+<Step title="handle_phone: the loop">
+[phone.rs](gh:crates/host-core/src/phone.rs) is a loop around "wait for the next message":
+
+```rust
+pub async fn handle_phone(ws: WebSocket, hub: Arc<Hub>, ip: IpAddr, online: bool) {
+    let (sink, mut stream) = ws.split();
+    let (tx, rx) = mpsc::channel::<Frame>(PHONE_QUEUE);
+    let writer_task = tokio::spawn(writer(sink, rx));
+    let mut joined: Option<Joined> = None;
+    let mut link: Option<RtcLink> = None;
+    // … budgets and throttles …
+    loop {
+        let cancel = joined.as_ref().map(|j| j.conn.cancel.clone()).unwrap_or_else(|| never.clone());
+        let next = tokio::select! {
+            _ = cancel.notified() => break,
+            r = tokio::time::timeout(IDLE_TIMEOUT, stream.next()) => r,
+        };
+        // … match on Binary / Text / Close …
+    }
+    // cleanup: close WebRTC, mark disconnected, publish
+}
+```
+
+The `select!` ends the wait when **either** someone cancels this connection (kick, replaced, queue full) **or** the next message arrives. If nothing arrives within 15 s (`IDLE_TIMEOUT`), the timeout fires and the phone is treated as gone — phones ping every 500 ms, so 15 s of silence means the screen went off or the Wi-Fi died.
+
+<Check
+  type="multi"
+  q="What can end the `select!` wait in `handle_phone`? (Pick all that apply.)"
+  options={["The connection's `cancel` being notified", "The next message arriving", "15 s of silence (the timeout)", "Another phone joining"]}
+  answer={[0, 1, 2]}
+  explain="Cancel and the next message are the two branches; the timeout wraps the message branch. Other phones joining don't touch this loop."
+/>
+</Step>
+
+<Step title="A tiny state machine">
+`joined: Option<Joined>` is the state. Before `hello` it's `None`; afterwards it holds the player id, seat and connection. The big `match (parsed, joined.as_ref())` only accepts each message in the right state:
+
+- `(Hello, None)` — the only thing allowed before joining.
+- `(RtcOffer, Some(j))`, `(Rtt, Some(j))`, `(Msg, Some(j))`, `(Start, …)`, `(Pause, …)`, `(Menu, …)`, `(Nav, …)` — only after joining.
+- anything else → `invalid += 1`.
+
+Binary messages before joining count as invalid too. Text over 16 kB is invalid before it's even parsed. After **200** invalid messages (`MAX_INVALID`) the host closes the connection.
+
+<Check
+  q={"A phone sends `{\"t\":\"rtt\",\"ms\":20}` before it has sent `hello`. What does the host do?"}
+  options={["Records the round-trip time", "Counts it as invalid", "Closes the connection at once", "Sends a welcome"]}
+  answer={1}
+  explain="`(Rtt, None)` matches no arm, so it falls to `_` and adds one to the invalid counter. Only 200 invalid messages close the connection."
+/>
+</Step>
+
+<Step title="Rate limits and permission checks">
+A phone can't flood the host or the TV:
+
+```rust
+/// Simple fixed-window counter for "at most N per second".
+struct Budget { window: Instant, used: u32 }
+impl Budget {
+    fn take(&mut self, per_sec: u32) -> bool {
+        if self.window.elapsed() >= Duration::from_secs(1) {
+            self.window = Instant::now();
+            self.used = 0;
+        }
+        self.used += 1;
+        self.used <= per_sec
+    }
+}
+```
+
+- Game messages: 30 per second (`MSGS_PER_SEC`); extras are dropped.
+- RTT reports: at most one per 900 ms. Start: one per 2 s, leader only. Pause: one per second, only while playing.
+- Menu actions go through `menu_allowed(action, phase, is_vip, card)`, a pure function with its own tests: `resume` for anyone while paused; `restart`/`quit` only for the leader; tournament controls only for the leader, only while the matching card is on the TV.
+
+<Callout kind="tip" title="The server never trusts the client">
+The phone UI hides leader-only buttons from everyone else — but the host checks permissions itself anyway. A modified phone page can send anything.
+</Callout>
+
+<Check
+  q={'A non-leader\'s phone sends `{t: "menu", action: "restart"}` while the game is paused. What happens?'}
+  options={["The game restarts", "`menu_allowed` returns false and the request is dropped", "The phone becomes the leader", "The host pauses the game again"]}
+  answer={1}
+  explain="`restart` and `quit` are leader-only. The host drops the request even though the phone's UI would never show the button."
+/>
+</Step>
+
+<Step title="Joining: from hello to welcome">
+```rust
+(PhoneIn::Hello { name, player_id, key, code }, None) => {
+    let req = JoinRequest { name, player_id, key, code };
+    let ice_servers = if online { hub.online.browser_ice_servers().await } else { Vec::new() };
+    match hub.admit_phone(req, ip, online, tx.clone()) {
+        Ok((a, conn)) => {
+            send(&tx, &PhoneOut::Welcome { player_id: …, seat: a.seat, color: …, name: …, code, ice_servers });
+            joined = Some(Joined { player_id: a.player_id, seat: a.seat, conn });
+            hub.publish_all();
+        }
+        Err(reason) => {
+            send(&tx, &PhoneOut::Reject { reason: reason.as_str().into() });
+            let _ = tx.try_send(Frame::Close(reason.as_str()));
+            break;
+        }
+    }
+}
+```
+
+`Hub::admit_phone` does three things atomically, holding `phones` then `room`:
+
+1. refuse if this IP failed too often (`slow-down`);
+2. `room.admit(...)` and set the player's `epoch` to this connection's id;
+3. register the new `PhoneConn`; if the player already had one (a reload or second tab), close the old one with `"replaced"`.
+
+<Check
+  type="order"
+  q="Put a phone's join in order."
+  items={["Phone opens the WebSocket at /ws and the host spawns its writer task", "Phone sends hello with name and key", "`admit_phone` locks phones, then room, and gives a seat", "Host sends welcome with the seat", "`publish_all` sends the room to the shell and a lobby to every phone"]}
+  explain="Upgrade, hello, admit (phones → room), welcome, then the fan-out to the shell and every phone."
+/>
+</Step>
+
+<Step title="Input: the hot path">
+Every binary packet, from the WebSocket *or* WebRTC, goes through one function:
+
+```rust
+fn on_packet(hub: &Hub, player_id: &str, seat: u8, conn_id: u64, invalid: &AtomicU32, buf: &[u8]) -> Option<Vec<u8>> {
+    if !hub.is_current(player_id, conn_id) {
+        return None; // kicked or replaced: never inject input into a seat someone else may own
+    }
+    match classify(buf) {
+        Packet::Ping => Some(buf.to_vec()),          // echo back
+        Packet::Input(pkt) => { hub.forward_input(seat, &pkt); None }
+        Packet::Invalid => { invalid.fetch_add(1, Ordering::Relaxed); None }
+    }
+}
+```
+
+```rust
+/// Hot path: phone input → shell, no room lock.
+pub fn forward_input(&self, seat: u8, pkt: &InputPacket) {
+    if let Some(c) = self.shell.lock().unwrap().as_ref() {
+        let _ = c.tx.try_send(Frame::Binary(pkt.shell_frame(seat)));
+    }
+}
+```
+
+No JSON, no room lock, no allocation beyond the 11-byte frame. The seat was captured when the phone joined, so the hot path never needs the room.
+
+<Callout kind="decision" title="D6 · One path for both transports">
+`on_packet` treats WebRTC and WebSocket packets identically. [Why input prefers an unreliable channel](/learn/decisions#d6-input-over-an-unreliable-unordered-webrtc-data-channel-websocket-as-fallback).
+</Callout>
+
+<Check
+  q="Why doesn't `forward_input` lock the room?"
+  options={["The room is read-only during games", "The seat was captured at join time, so no room data is needed — and the hot path stays fast", "Rust forbids locking in hot paths", "The shell locks it instead"]}
+  answer={1}
+  explain="Skipping the room lock keeps input forwarding fast and free of contention with joins, sweeps and lobby updates."
+/>
+</Step>
+
+<Step title="Epochs: ignoring a replaced connection">
+`is_current(player_id, conn_id)` asks: *is this connection still the live one for this player?*
+
+A phone reloads. The new page joins with the same `playerId` and becomes current; the old connection is told to close, but a few of its packets may still be in flight. Without the check, those stale packets would be forwarded. Worse: after a kick, the seat may belong to someone new. Every packet is checked, so a stale connection can never drive a seat.
+
+The same `conn.id` is stored in the room as the player's `epoch`. The shell watches it: a new epoch on a still-connected player means "this phone reconnected" (Module 10).
+
+Cleanup at the end of `handle_phone`:
+
+```rust
+if let Some(l) = link.take() { l.close().await; }               // free the WebRTC ports
+if let Some(j) = joined {
+    if hub.disconnect_phone(&j.player_id, j.conn.id) {          // only if still current
+        hub.publish_all();
+    }
+}
+drop(tx);
+let _ = tokio::time::timeout(Duration::from_secs(2), writer_task).await;
+```
+
+`disconnect_phone` only marks the player gone **if this connection is still theirs** — a replaced connection closing must not mark the new one as disconnected. The final `timeout` stops a stalled writer from keeping the task alive forever.
+
+<Check
+  q="A phone reloads. Its old connection closes a moment after the new one joined. Why isn't the player marked disconnected?"
+  options={["The sweeper fixes it a second later", "`disconnect_phone` only acts if the closing connection is still the current one", "Reloads keep the old socket open", "The shell ignores disconnects during games"]}
+  answer={1}
+  explain="The old connection's id no longer matches the current one, so `disconnect_phone` returns false and nothing changes."
+/>
+</Step>
+
+<Step title="handle_shell: the host screen's session">
+[shell.rs](gh:crates/host-core/src/shell.rs) is simpler. There is exactly one shell; `set_shell` replaces any previous one (closing it with `"replaced"`). It sends the room view, then loops over JSON `ShellIn` messages:
+
+- `SetLayout` → `hub.set_layout(...)`, then `publish_phones()` so every phone redraws its pad.
+- `Send { to, data }` → `PhoneOut::Msg` to one phone or `"all"`.
+- `Phase` → `set_phase(...)`, `publish_all()`.
+- `AddLocal`, `RemoveLocal`, `Kick`, `Rename`, `SetColor`, `MoveSeat` → room changes (the last three only in the lobby), then `publish_all()`.
+- `Fullscreen`, `PickFolder`, `CheckUpdate` → the desktop app's hooks. `SetOnline` → start or stop the tunnel (Module 14).
+
+The interesting part is the end:
+
+```rust
+if hub.clear_shell(conn_id) {
+    // The host screen closed or reloaded: no game is running any more, so put phones back
+    // in the lobby instead of leaving them on a gamepad that drives nothing.
+    hub.set_phase("lobby", None, None, false, None);
+    hub.publish_phones();
+}
+```
+
+<Callout kind="decision" title="D13 · Shell over a loopback WebSocket">
+The same shell code runs in the Tauri window and in a laptop browser. [Why not Tauri IPC](/learn/decisions#d13-the-shell-talks-to-rust-over-a-loopback-websocket-not-tauri-ipc).
+</Callout>
+
+<Check
+  q="The host screen's page reloads mid-game. What does the host do?"
+  options={["Keeps phones on the gamepad until the game resumes", "Resets the phase to lobby and tells every phone", "Kicks every phone", "Restarts the same game automatically"]}
+  answer={1}
+  explain="The game ran inside that page, so it's gone. Phones must not stay on a gamepad that drives nothing."
+/>
+</Step>
+
+<Step title="Fan-out: whole snapshots, no diffs">
+When anything changes, the host sends the **whole** current view — no clever diffing:
+
+- `publish_shell()` sends one `ShellOut::Room` with every player, the join URLs and the phase.
+- `publish_phones()` sends each phone its own `PhoneOut::Lobby`, built by `lobby_for(id)`: their layout, whether they're the leader, their name and colour.
+
+At 8 players and a few changes a second, full snapshots are cheap and **impossible to get out of sync**. The diffing games need ("who just joined?") happens in the shell (Module 10).
+
+<Callout kind="decision" title="D9 · Seats and holds">
+`admit_phone`, `disconnect_phone` and the sweeper are where seats and the 60 s hold meet real connections. [The decision](/learn/decisions#d9-seats-a-60-second-reconnect-hold-and-the-leader).
+</Callout>
+
+<Check
+  q="Why does the host send full snapshots instead of just the changes?"
+  options={["JSON can't express changes", "With few players and rare changes, snapshots are cheap and can't drift out of sync", "Phones can't store state", "WebSockets lose messages"]}
+  answer={1}
+  explain="A missed or reordered diff would leave a phone wrong forever; a snapshot always replaces everything."
+/>
+</Step>
+
+<Step title="The crypto-provider story">
+```rust
+/// Two TLS crypto backends end up in the build (ring via WebRTC, aws-lc-rs via the HTTP client
+/// used for TURN credentials). With both, rustls refuses to pick one and panics on first use,
+/// which killed every WebRTC handshake. Choose ring explicitly, once per process.
+pub fn install_crypto_provider() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+```
+
+Adding `reqwest` (to fetch TURN credentials, Module 14) pulled in a second TLS backend — and an unrelated feature, WebRTC, started panicking. The fix in the git history: "choose the TLS crypto provider explicitly so WebRTC doesn't panic".
+
+`let _ =` ignores the error when a provider is already installed (the desktop app and tests may call `start()` more than once).
+
+<Callout kind="decision" title="D3 · Rust for the host">
+Tokio tasks, bounded queues and compiler-checked shared state are the payoff. [Why Rust](/learn/decisions#d3-rust-for-the-host-core).
+</Callout>
+
+<Check
+  q="Why did WebRTC start panicking when `reqwest` was added?"
+  options={["reqwest blocked the UDP ports", "Two TLS crypto backends ended up in the build and rustls refused to pick one", "reqwest replaced Tokio", "The TURN server was down"]}
+  answer={1}
+  explain="ring (via WebRTC) and aws-lc-rs (via reqwest) both arrived. Installing ring explicitly once per process fixed it."
+/>
+</Step>
+
+<Step title="Try it: read, run and log">
+<Task id="read-input-test" title="Read the test that proves the input path">
+Open [tests/integration.rs](gh:crates/host-core/tests/integration.rs) and read `phone_input_reaches_shell_with_seat` and the helpers above it (`server`, `connect`, `join`, `next_binary`). Then run it:
+
+```powershell
+cargo test -p host-core --test integration phone_input_reaches_shell_with_seat
+```
+
+Why does the test expect `pkt.shell_frame(1)` and not `shell_frame(0)`?
+</Task>
+
+<Task id="add-log-line" title="Add a log line">
+In `handle_phone`, in the `PhoneIn::Rtt` branch, add `tracing::debug!(player = %j.player_id, ms, "rtt report");`. Run the host with debug logs for our crate only:
+
+```powershell
+$env:RUST_LOG = "info,host_core=debug"; npm run dev
+```
+
+Join from a phone and watch the reports every ~2 s. Remove the line afterwards. (`RUST_LOG` is read in `init_logging` in `lib.rs`.)
+</Task>
+
+<Task id="find-lock-order" title="Find the lock order">
+In `hub.rs`, find every function that holds two mutexes at once. Confirm `admit_phone`, `disconnect_phone` and `send_screen_frame` take `phones` before `room`. Then look at `room_view`: it holds `room` while `join_url_list` locks `lan`. Is that a problem? (No — as long as nothing holds `lan` and then locks `room`. Search to check. Most functions dodge the question by copying what they need out of one lock before taking the next, as `lobby_for` does.)
+</Task>
+</Step>
+
+<Step title="Try it: a mini phone loop">
+<Task id="tokio-mini-loop" title="Write a tiny Tokio program">
+In a scratch folder (not the repo): `cargo new tokio-play`, add `tokio = { version = "1", features = ["full"] }`, and recreate the phone loop's shape:
+
+```rust
+use tokio::sync::{mpsc, Notify};
+use std::{sync::Arc, time::Duration};
+
+#[tokio::main]
+async fn main() {
+    let (tx, mut rx) = mpsc::channel::<u32>(4);
+    let cancel = Arc::new(Notify::new());
+    let c2 = cancel.clone();
+    tokio::spawn(async move {
+        for i in 0..10 {
+            if tx.try_send(i).is_err() { println!("queue full at {i}: cancelling"); c2.notify_one(); return; }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    });
+    loop {
+        tokio::select! {
+            _ = cancel.notified() => { println!("cancelled"); break; }
+            r = tokio::time::timeout(Duration::from_millis(300), rx.recv()) => match r {
+                Ok(Some(v)) => { println!("got {v}"); tokio::time::sleep(Duration::from_millis(200)).await; }
+                Ok(None) => break,
+                Err(_) => { println!("idle timeout"); break; }
+            }
+        }
+    }
+}
+```
+
+The consumer is slower than the producer, so the queue fills and the producer cancels — the same rule as `PhoneConn::send`. Change the consumer's sleep to 10 ms. Why does the outcome change?
+</Task>
+
+<Task id="trace-a-kick" title="Trace a kick">
+Starting from the shell sending `{"t":"kick","playerId":"…"}`, list each function called until the kicked phone shows "removed": `shell.rs` → `hub.rs` (`kick`, `close_phone`) → `PhoneConn::close` → the phone's `handle_phone` loop (`cancel.notified()`) → the writer sends close 4000 `"kicked"` → `web/controller/net.js` (`ws.onclose`).
+</Task>
+
+Further reading: the [Tokio tutorial](https://tokio.rs/tokio/tutorial) ("Spawning", "Shared state", "Channels", "Select"), [axum::extract::ws](https://docs.rs/axum/latest/axum/extract/ws/index.html), and [which mutex to use](https://docs.rs/tokio/latest/tokio/sync/struct.Mutex.html#which-kind-of-mutex-should-you-use).
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "Where does `start()` use `spawn_blocking`?", type: "multi", options: ["Loading the game library", "Re-reading network adapters every 3 s", "Polling dev folders every second", "Forwarding phone input to the shell"], answer: [0, 1, 2], explain: "Anything that touches the file system or the OS's adapter list blocks, so it goes to the blocking pool. Input forwarding is a quick in-memory `try_send`." },
+    { q: "Which background task runs every 3 seconds?", options: ["The sweeper", "The dev-folder poll", "The LAN watcher", "The games server"], answer: 2, explain: "`LAN_REFRESH` is 3 s. The sweeper and the dev-folder poll run every second; the servers aren't periodic." },
+    { q: "Why does the main port bind `0.0.0.0` and the games port `127.0.0.1`?", options: ["Phones must reach the main port; games are only loaded by the host screen on this computer", "Games need IPv6", "The games port is faster on loopback", "Windows reserves 0.0.0.0 for one app"], answer: 0, explain: "Binding loopback keeps the games origin unreachable from the network." },
+    { q: "When would a `std::sync::Mutex` be the wrong choice in this code?", options: ["When the lock is held for a few microseconds", "When the lock must be held across an `.await`", "When two tasks use it", "When it guards a HashMap"], answer: 1, explain: "Holding a std mutex across `.await` blocks a worker thread and can deadlock. That's why `library` uses `tokio::sync::Mutex`." },
+    { q: "What is the Hub's lock order when two locks are needed?", options: ["`room` before `phones`", "`phones` before `room`", "Alphabetical", "Whichever is free first"], answer: 1, explain: "`phones` → `room`, everywhere. A fixed order makes deadlock impossible." },
+    { q: "A phone stops reading and its outgoing queue fills up. What is the queue's capacity?", type: "input", answer: ["512"], placeholder: "frames", explain: "`PHONE_QUEUE` is 512. The next `try_send` fails and the host cancels that connection. The shell's queue is 16384." },
+    { q: "No message arrives from a phone for 15 seconds. What does the host conclude?", options: ["The player is thinking", "The phone is gone — phones ping every 500 ms", "The WebRTC link is better", "The room is full"], answer: 1, explain: "`IDLE_TIMEOUT` is 15 s. 30 missed pings means the screen went off or the Wi-Fi died." },
+    { q: "What does `is_current(player_id, conn_id)` protect against?", options: ["Slow phones", "Packets from a connection that was replaced or kicked driving a seat", "Duplicate player names", "Wrong room codes"], answer: 1, explain: "Stale packets from an old connection are dropped, so they can never inject input into a seat someone else may now own." },
+    { q: "What's wrong with this version of the hot path?", code: "pub fn forward_input(&self, player_id: &str, pkt: &InputPacket) {\n    let seat = self.room.lock().unwrap().player(player_id).unwrap().seat;\n    if let Some(c) = self.shell.lock().unwrap().as_ref() {\n        let _ = c.tx.try_send(Frame::Binary(pkt.shell_frame(seat)));\n    }\n}", options: ["Nothing; it's equivalent", "It locks the room on every packet, adding contention to the hot path, and `unwrap()` can panic if the player was just removed", "It should use `send().await` instead of `try_send`", "It forgets the ping echo"], answer: 1, explain: "The real code passes the seat captured at join time, so no room lock and no lookup that could fail." },
+    { q: "Put what happens when the host screen's WebSocket closes in order.", type: "order", items: ["The shell's read loop ends", "`clear_shell(conn_id)` confirms this was the current shell", "`set_phase(\"lobby\", …)` resets the stage", "`publish_phones()` sends every phone back to the lobby"], explain: "The game lived inside that page, so the host puts every phone back in the lobby." },
+  ]}
+/>
+</Step>

@@ -1,0 +1,202 @@
+export const meta = { title: "Decision log", description: "Every big choice in HotTake: what was chosen, what was rejected, and why — one decision per step.", module: null, hours: 1, order: 99 };
+
+<Step title="How to use this log">
+One step per decision. Each says what was chosen, what was rejected, why, and where to read more. Lessons link straight to the step they mean.
+
+Read it once after Module 00, and again at the end of the course — the second time it will all make sense.
+
+Sources, in short:
+
+- **Design** — [the platform design spec](gh:docs/superpowers/specs/2026-11-08-party-platform-design.md)
+- **Addendum** — [the local-first addendum](gh:docs/superpowers/specs/2026-11-08-local-first-addendum.md)
+- **Research** — [the research notes](gh:docs/research/2026-11-07-party-platform-research.md)
+
+<Callout kind="warn" title="Design vs shipped">
+The first design describes things that changed during building: a second reliable WebRTC channel, a 1 s ping, a 4 ms host→shell batch, custom `game-<id>.localhost` protocols. The course always teaches the **shipped code**. Where a design document disagrees, the code wins.
+</Callout>
+</Step>
+
+<Step title="D1. Local-first: the laptop is the server">
+**Chosen:** the host serves the phone page itself at `http://<lan-ip>:47801/`, signals WebRTC over its own WebSocket, and needs no cloud for local play.
+
+**Rejected:** a public HTTPS controller site plus a cloud relay (the original design), and WebRTC "Direct" by QR code, which needed SDP munging that "the spec disallows and browsers tolerate".
+
+**Why:** lowest latency, no running costs, testable offline. Sharing an origin with the phone page lets a plain WebSocket carry the WebRTC handshake.
+
+**Cost:** plain HTTP on the LAN means no Wake Lock or motion sensors there (they need a secure context).
+
+Source: Addendum, "What changes". Taught in [00](/learn/00-orientation) and [03](/learn/03-networking-fundamentals).
+</Step>
+
+<Step title="D2. Phones join in the browser, no app">
+**Chosen:** scan a QR code (or type a 4-letter code), type a name, play.
+
+**Why:** nobody installs an app at a party. This follows AirConsole, Jackbox and Gaming Couch.
+
+**Lesson from research:** HappyFunTimes, a LAN-only browser platform, died over HTTPS problems — which is why online play over HTTPS was added later (D11).
+
+Source: Design §1; Research §1. Taught in [09](/learn/09-phone-controller).
+</Step>
+
+<Step title="D3. Rust for the host core">
+**Chosen:** rooms, seats, transport, validation and file serving are Rust (Tokio + Axum + webrtc-rs).
+
+**Why:** a long-running server that must never crash during a party, handles untrusted input from every phone, and must be fast. Rust gives memory safety without a garbage collector, and the compiler catches data races in shared state.
+
+**And WebRTC ends in Rust, not in the WebView:** WebView WebRTC is uneven across operating systems (WebKitGTK has no `RTCPeerConnection`), and WebViews hide host candidates behind `uuid.local` names that Android phones resolve badly. Rust can advertise the real LAN IP and a fixed UDP port range.
+
+Source: Research §2–3; Design §2. Taught in [02](/learn/02-rust-for-hottake), [06](/learn/06-async-host-hub), [07](/learn/07-webrtc-link).
+</Step>
+
+<Step title="D4. The host never runs game logic">
+**Chosen:** games run in the browser engine on the laptop. Rust only moves bytes.
+
+**Rejected:** an authoritative Rust game server.
+
+**Why:** it "would force every game into one runtime and break engine-agnosticism". Any web game — plain canvas, Three.js, a WASM build — runs unchanged.
+
+Source: Research §3, "Where game logic runs". Taught in [11](/learn/11-game-sandbox-sdk) and [12](/learn/12-making-games).
+</Step>
+
+<Step title="D5. Tauri for the desktop app">
+**Chosen:** a Tauri 2 app hosts the host core and opens the host screen in a system WebView (WebView2 on Windows).
+
+**Why, as the docs show it:** a small installer (about 11 MiB) because the browser engine is the system's, not bundled; and the host core is already Rust, so it links straight in. The docs never compare Tauri with Electron directly — treat it as the choice made, with installer size as the visible reason.
+
+Source: Design §1; Addendum, "Release check". Taught in [13](/learn/13-desktop-app-release).
+</Step>
+
+<Step title="D6. Input over an unreliable, unordered WebRTC data channel, WebSocket as fallback">
+**Chosen:** one data channel, `input`, with `ordered: false, maxRetransmits: 0`, negotiated id 1. Everything else (join, lobby, layouts, messages) stays on the WebSocket. If WebRTC fails, input goes over the WebSocket too.
+
+**Rejected:**
+
+- WebSocket-only — TCP head-of-line blocking: "one lost Wi-Fi packet stalls everything behind it".
+- WebTransport — Safari support too new, and it needs certificates.
+- A second reliable WebRTC channel — in the design, not shipped; the WebSocket already is the reliable channel.
+
+**Why:** input is a *state*, re-sent every 16 ms. A lost packet costs 16 ms; a retransmit would cost a stall.
+
+Source: Research §2, "Transport options"; Design §4.2. Taught in [03](/learn/03-networking-fundamentals) and [07](/learn/07-webrtc-link).
+</Step>
+
+<Step title="D7. A tiny binary codec for input, JSON for everything else">
+**Chosen:** input is 10 bytes (type 2) or 12 bytes (type 3, twin stick); the host adds a seat byte for the shell. Control messages are JSON with a `"t"` tag.
+
+**Why:** the research blamed an earlier laggy attempt on "per-`touchmove` event spam and JSON encoding". Binary is small, fixed-size and fast to validate. JSON is easy to debug for the rare control messages.
+
+**Guard rail:** the same golden byte vectors are tested in Rust and in JavaScript, so the two codecs can never drift apart.
+
+Source: Research §2, "Input protocol best practice"; Design §3.3. Taught in [04](/learn/04-wire-protocol).
+</Step>
+
+<Step title="D8. Press counters, so a tap is never lost">
+**Chosen:** each button has a wrapping 8-bit counter that goes up on every press. The SDK reports `pressed = counter now − counter at last read`.
+
+**Why:** on an unreliable channel, the packet carrying "button down" might be lost, and a tap shorter than one game step might never be seen. A counter survives both: the next packet still shows the count went up. Inspired by Air Jam's "pulse" fields and Gaffer On Games' input windows.
+
+Source: Design §3.3, §5.1. Taught in [04](/learn/04-wire-protocol), [09](/learn/09-phone-controller), [11](/learn/11-game-sandbox-sdk).
+</Step>
+
+<Step title="D9. Seats, a 60-second reconnect hold, and the leader">
+**Chosen:** 8 seats (0–7), lowest free first. A disconnected player's seat is held for 60 s; a phone that comes back with its `playerId` gets the same seat without the key. The leader is the connected phone in the lowest seat.
+
+**Why:** phones drop connections constantly (screen lock, app switch, Wi-Fi roaming). Players must get back in instantly, as themselves.
+
+**Shipped detail:** a full room gives the longest-disconnected held seat to a newcomer — "the hold exists for reconnects, not to keep newcomers out".
+
+Source: Design §4.2–4.3. Taught in [05](/learn/05-room-logic).
+</Step>
+
+<Step title="D10. Games in a sandboxed iframe on a second origin">
+**Chosen:** games load from `http://127.0.0.1:47802` (loopback only) into `<iframe sandbox="allow-scripts allow-same-origin">`, under a strict CSP, and talk only through a MessagePort.
+
+**Why:** games are third-party code running on your laptop. A different origin means `allow-same-origin` only grants the game its *own* origin: it can't touch the shell's DOM, the host socket or the Tauri window. `connect-src 'self'` stops it calling the internet.
+
+**Rejected:** `game-<id>.localhost` custom protocols (the original design). A second port was simpler once the shell became an ordinary web page.
+
+Source: Design §5.2; Addendum. Taught in [08](/learn/08-http-origins-security) and [11](/learn/11-game-sandbox-sdk).
+</Step>
+
+<Step title="D11. Online play through Cloudflare Tunnel, STUN and TURN">
+**Chosen:** `cloudflared` exposes the laptop's main port at a public HTTPS hostname. Phones then try direct WebRTC with Cloudflare's STUN server; a TURN relay (Cloudflare Realtime) is used when carrier NAT blocks a direct link; the tunnelled WebSocket is the last resort.
+
+**Why:** free tier, no second service to run, the same code path as the LAN. TURN was added after measuring 350–1200 ms over the tunnelled WebSocket on mobile data.
+
+**Security:** host-screen routes refuse anything carrying Cloudflare's headers; the TURN key never leaves the laptop (phones get short-lived credentials).
+
+Source: Addendum, "Online play". Taught in [14](/learn/14-online-play).
+</Step>
+
+<Step title="D12. The SDK contract: handshake, ready, watchdog, rate limits">
+**Chosen:** `Party.connect()` handshake over a MessagePort; `ready()` within 30 s; heartbeat every 2 s, hung after 5 s; `send` capped at 16 kB and 30 messages/s per target.
+
+**Why:** copied from what web game platforms (Poki, CrazyGames, Discord Activities, Facebook Instant Games) converged on — versioned handshake, ready signal, platform-owned pause and volume, a small API. The watchdog means a broken game can never freeze the party.
+
+Source: Design §3.2, §5.1; Research §3. Taught in [11](/learn/11-game-sandbox-sdk).
+</Step>
+
+<Step title="D13. The shell talks to Rust over a loopback WebSocket, not Tauri IPC">
+**Chosen:** `/host/ws`, loopback only.
+
+**Why:** "the same code runs in the Tauri window and in a laptop browser for testing", for under 1 ms of extra latency. That's why `npm run dev` plus a browser is a complete development setup.
+
+Source: Addendum table. Taught in [06](/learn/06-async-host-hub) and [10](/learn/10-host-shell).
+</Step>
+
+<Step title="D14. Fixed-timestep, pure simulations">
+**Chosen:** games step their simulation at a fixed 60 Hz and render with interpolation; the simulation (`sim.js`) has no DOM and takes a seeded RNG.
+
+**Why:** identical behaviour on a 60 Hz and a 144 Hz screen; simulations can be unit-tested in Node and replayed exactly.
+
+Source: Design §5.1; [Fix Your Timestep!](https://gafferongames.com/post/fix_your_timestep/). Taught in [12](/learn/12-making-games).
+</Step>
+
+<Step title="D15. Ports keep the upstream source, pinned, plus an adapter">
+**Chosen:** `ports/<id>/upstream/` holds the original at a pinned commit, `ports/<id>/hottake/` the adapter, and `PORT.md` the URL, commit, licence and every changed file. The built output is committed to `games/<id>/` so release builds stay offline.
+
+**Why:** a clear licence trail, easy diffs against upstream, and the games CSP is never weakened — so no WebAssembly: Rapier physics was replaced by hand-written JS.
+
+Source: [Wave 3 spec](gh:docs/superpowers/specs/2026-11-09-wave3-ported-coop-games-design.md) §4; [Wave 7 design](gh:docs/superpowers/specs/2026-11-21-wave7-design.md) §9. Taught in [15](/learn/15-library-and-ports).
+</Step>
+
+<Step title="D16. Give the game its own renderer process">
+**Chosen:** the games origin sends `Origin-Agent-Cluster: ?1`; paused games redraw at most 5 times a second.
+
+**Why:** ports 47801 and 47802 are the same *site*, so the browser ran the shell and the game on one main thread (34–59% busy, 95% of it game drawing). After the change the shell's thread was 3–5% busy.
+
+**Rejected:** moving sims to Web Workers (only ~5% of the frame), OffscreenCanvas (rewrite every game), slowing the phone send loop (costs robustness).
+
+Source: [the multicore notes](gh:docs/perf/2026-11-21-multicore.md). Taught in [16](/learn/16-testing-and-performance).
+</Step>
+
+<Step title="D17. Patch a dependency instead of waiting">
+**Chosen:** vendor `webrtc-sctp` 0.17.3 with a one-function fix (`ChunkForwardTsn::unmarshal`) via `[patch.crates-io]` in the root `Cargo.toml`.
+
+**Why:** Chrome bundles FORWARD-TSN chunks with data on unreliable channels. The unpatched parser dropped the whole packet, the gap list grew, and ping crept from ~20 ms to 250 ms+ until the phone fell back to the WebSocket. Drop the patch when upstream fixes it.
+
+Source: [HOTTAKE-PATCH.md](gh:vendor/webrtc-sctp/HOTTAKE-PATCH.md). Taught in [07](/learn/07-webrtc-link).
+</Step>
+
+<Step title="D18. Learn by playing, not by reading rules">
+**Chosen:** later waves use one goal line, a harmless 5 s warm-up, "+N" pop-ups, no hidden rules, and characters at least 60 px tall.
+
+**Why:** wave 5 play-tests failed: "too many rules, a tutorial nobody reads".
+
+Source: [instant pack design](gh:docs/superpowers/specs/2026-11-20-instant-pack-design.md) §1, §5. Taught in [12](/learn/12-making-games).
+</Step>
+
+<Step title="Quiz">
+<Quiz
+  questions={[
+    { q: "A teammate proposes sending input over the WebSocket only, to simplify the code. Which decision explains why not?", options: ["D1 Local-first", "D6 Unreliable, unordered WebRTC input", "D9 Reconnect hold", "D13 Loopback WebSocket"], answer: 1, explain: "TCP head-of-line blocking: one lost packet stalls everything behind it." },
+    { q: "Someone wants to move a game's physics into Rust for speed. Which decision says no?", options: ["D3 Rust for the host core", "D4 The host never runs game logic", "D7 Binary codec", "D14 Fixed timestep"], answer: 1, explain: "Game logic in Rust would force one runtime and break engine-agnosticism." },
+    { q: "A phone's ping slowly creeps from 20 ms to 250 ms on WebRTC, then falls back to WebSocket. Which decision fixed this?", options: ["D11 TURN relay", "D16 Own renderer process", "D17 Patch a dependency", "D8 Press counters"], answer: 2, explain: "The FORWARD-TSN parsing fix in the vendored `webrtc-sctp`." },
+    { q: "A quick tap between two game steps used to vanish. Which decision makes it impossible?", type: "input", answer: ["D8", "d8", "8"], placeholder: "D-number", explain: "Press counters: the next packet still shows the count went up." },
+    { q: "The shell's UI stutters because the game draws on the same thread. Which decision fixed it?", options: ["D10 Second origin", "D16 Own renderer process", "D12 Watchdog", "D5 Tauri"], answer: 1, explain: "`Origin-Agent-Cluster: ?1` gives the game iframe its own renderer process." },
+    { q: "Why can you develop with `npm run dev` and a normal browser instead of the desktop app?", options: ["D5: Tauri is optional", "D13: the shell talks to Rust over a loopback WebSocket, not Tauri IPC", "D2: phones use the browser", "D1: there's no cloud"], answer: 1, explain: "The same shell code runs in the Tauri window and in any laptop browser." },
+    { q: "Which decisions are about security boundaries? (Pick all that apply.)", type: "multi", options: ["D10 Games in a sandboxed iframe on a second origin", "D11 Tunnel routes refused for the host screen; TURN key stays on the laptop", "D14 Fixed-timestep simulations", "D18 Learn by playing"], answer: [0, 1], explain: "D14 and D18 are about game behaviour and design, not trust." },
+    { q: "A ninth friend arrives while eight phones are connected but one dropped 50 s ago. Which decision lets the friend in?", options: ["D2 Browser join", "D9 Seats and the hold — a full room gives the longest-gone seat to a newcomer", "D6 WebRTC", "D12 SDK contract"], answer: 1, explain: "The hold exists for reconnects, not to keep newcomers out." },
+  ]}
+/>
+</Step>

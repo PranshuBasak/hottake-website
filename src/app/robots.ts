@@ -2,9 +2,9 @@ import type { MetadataRoute } from "next";
 import { absoluteUrl, site } from "@/lib/site";
 
 /**
- * Every crawler, search engines and AI alike, may read the whole site. Only three paths are excluded because they
- * have nothing to index: /api/* (JSON endpoints), /unsubscribe (one-time links with a private token) and the
- * private /admin area.
+ * Every crawler, search engines and AI alike, may read the whole site. Only four paths are excluded because they
+ * have nothing to index: /api/* (JSON endpoints), /unsubscribe (one-time links with a private token), the
+ * private /admin area and the link-only /learn course.
  */
 const AI_CRAWLERS = [
   "GPTBot",
@@ -30,7 +30,7 @@ const AI_CRAWLERS = [
   "YouBot",
 ];
 
-const DISALLOW = ["/api/", "/unsubscribe", "/admin"];
+const DISALLOW = ["/api/", "/unsubscribe", "/admin", "/learn"];
 
 export default function robots(): MetadataRoute.Robots {
   return {
