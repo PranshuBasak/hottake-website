@@ -3,7 +3,7 @@ export const meta = { title: "Library, zip import and ported games", description
 <Step title="Games you didn't write">
 A friend sends you `space-goats.zip`. You drop it on the HotTake window and it appears on the shelf. In that moment the host **unpacks a stranger's archive onto your disk and serves its files** — exactly where many real security bugs live.
 
-HotTake ships 71 built-in games embedded in the exe. Anything else lives in a **library**: [crates/host-core/src/library.rs](gh:crates/host-core/src/library.rs) keeps an index, `<config>/library.json` (config is `%APPDATA%\HotTake`, or `HOTTAKE_CONFIG_DIR`). Each entry is a `LibEntry` with an `id`, a `source` (`Imported` or `Folder`), a `path`, a `version` and when it was added; `rev` and `error` exist only at runtime.
+HotTake ships 73 built-in games embedded in the exe. Anything else lives in a **library**: [crates/host-core/src/library.rs](gh:crates/host-core/src/library.rs) keeps an index, `<config>/library.json` (config is `%APPDATA%\HotTake`, or `HOTTAKE_CONFIG_DIR`). Each entry is a `LibEntry` with an `id`, a `source` (`Imported` or `Folder`), a `path`, a `version` and when it was added; `rev` and `error` exist only at runtime.
 
 The second half of this module covers how third-party games — with their own engines, servers and licences — were **ported** into HotTake.
 

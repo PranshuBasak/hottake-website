@@ -1392,7 +1392,7 @@
  {
   "slug": "16-testing-and-performance",
   "title": "Testing and performance",
-  "description": "The layered tests that keep 71 games and a networked platform working, and the measure-first performance investigation that gave each game its own process.",
+  "description": "The layered tests that keep 73 games and a networked platform working, and the measure-first performance investigation that gave each game its own process.",
   "module": 16,
   "hours": 4,
   "order": 16,

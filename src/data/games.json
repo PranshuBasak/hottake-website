@@ -14,6 +14,7 @@
       "max": 8
     },
     "coop": true,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Work"
@@ -43,6 +44,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Shoot",
@@ -72,6 +74,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Jump",
@@ -96,6 +99,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Kick",
@@ -121,6 +125,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Bid",
@@ -128,6 +133,32 @@
     ],
     "cover": "/games/bluff-cup.svg",
     "thumb": "/games/thumbs/bluff-cup.webp",
+    "credit": null
+  },
+  {
+    "id": "bolt-brawl",
+    "name": "Bolt Brawl",
+    "tagline": "Four robots. Three arenas. Last robot standing.",
+    "description": "Drive a robot from your own phone camera. Block, strike and race for power-ups across three arenas.",
+    "tags": [
+      "versus",
+      "3d",
+      "action"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "phoneScreen": true,
+    "stick": "Joystick",
+    "buttons": [
+      "Attack",
+      "Defend",
+      "Power"
+    ],
+    "cover": "/games/bolt-brawl.svg",
+    "thumb": "/games/thumbs/bolt-brawl.webp",
     "credit": null
   },
   {
@@ -145,6 +176,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Bomb"
@@ -173,6 +205,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "swipe",
     "buttons": [
       "up",
@@ -199,6 +232,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Dash"
@@ -222,6 +256,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "swipe",
     "buttons": [
       "up",
@@ -249,6 +284,7 @@
       "max": 8
     },
     "coop": true,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Jump",
@@ -273,6 +309,7 @@
       "max": 6
     },
     "coop": true,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Grab",
@@ -302,6 +339,7 @@
       "max": 6
     },
     "coop": true,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Jump",
@@ -327,6 +365,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -351,6 +390,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Jump"
@@ -374,6 +414,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -398,6 +439,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Buttons only",
     "buttons": [
       "Hop"
@@ -421,6 +463,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Buttons only",
     "buttons": [
       "Dig",
@@ -446,6 +489,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Drop",
@@ -471,6 +515,7 @@
       "max": 8
     },
     "coop": true,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -501,6 +546,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -527,6 +573,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "sling",
     "buttons": [
       "Fire",
@@ -551,6 +598,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Peck",
@@ -575,6 +623,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Pass"
@@ -598,6 +647,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Snap"
@@ -605,6 +655,37 @@
     "cover": "/games/ghost-snap.svg",
     "thumb": "/games/thumbs/ghost-snap.webp",
     "credit": null
+  },
+  {
+    "id": "gravel-rush",
+    "name": "Gravel Rush",
+    "tagline": "Four dirt tracks, sprints and loops. Your phone is the driver's seat.",
+    "description": "A 3D dirt rally on four tracks: two sprints and two lap circuits, with ramps, cliff drops, boost pads and a canyon jump. Vote for the track on your phone, then drive it in your own chase camera while the host shows the live map and standings.",
+    "tags": [
+      "racing",
+      "3d",
+      "versus"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "phoneScreen": true,
+    "stick": "Joystick",
+    "buttons": [
+      "Gas",
+      "Brake",
+      "Drift"
+    ],
+    "cover": "/games/gravel-rush.svg",
+    "thumb": "/games/thumbs/gravel-rush.webp",
+    "credit": {
+      "author": "HotTake and Sahil Koditkar",
+      "url": "https://github.com/sahilkoditkar/game-turbo-tour",
+      "license": "MIT",
+      "notes": "Arcade driving and chase camera adapted from Turbo Tour. Selected Kenney assets are CC0."
+    }
   },
   {
     "id": "gravity-grudge",
@@ -622,6 +703,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -629,6 +711,31 @@
     ],
     "cover": "/games/gravity-grudge.svg",
     "thumb": "/games/thumbs/gravity-grudge.webp",
+    "credit": null
+  },
+  {
+    "id": "harbor-deals",
+    "name": "Harbor Deals",
+    "tagline": "Roll, buy the waterfront, build hotels and bankrupt your rivals.",
+    "description": "A classic property-trading board game on a harbour: roll, buy sites, collect rent, build houses and hotels, trade, and bankrupt your rivals. Room settings and bots are set up in the game.",
+    "tags": [
+      "board",
+      "strategy",
+      "turns"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "phoneScreen": false,
+    "stick": "D-pad",
+    "buttons": [
+      "Choose",
+      "Back"
+    ],
+    "cover": "/games/harbor-deals.svg",
+    "thumb": "/games/thumbs/harbor-deals.webp",
     "credit": null
   },
   {
@@ -647,6 +754,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Jump",
@@ -671,6 +779,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Jump",
@@ -695,6 +804,7 @@
       "max": 2
     },
     "coop": true,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Grab",
@@ -719,6 +829,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Hide"
@@ -742,6 +853,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Blink"
@@ -765,6 +877,7 @@
       "max": 8
     },
     "coop": true,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -789,6 +902,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Jump"
@@ -812,6 +926,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Fire"
@@ -835,6 +950,7 @@
       "max": 4
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Roll",
@@ -859,6 +975,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Magnet"
@@ -883,6 +1000,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Jump",
@@ -907,6 +1025,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Go"
@@ -930,6 +1049,7 @@
       "max": 8
     },
     "coop": true,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Slice"
@@ -954,6 +1074,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -978,6 +1099,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Fire"
@@ -1006,6 +1128,7 @@
       "max": 6
     },
     "coop": true,
+    "phoneScreen": false,
     "stick": "Twin stick",
     "buttons": [
       "Fire",
@@ -1037,6 +1160,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Buttons only",
     "buttons": [
       "◀",
@@ -1061,6 +1185,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Boost"
@@ -1084,6 +1209,7 @@
       "max": 8
     },
     "coop": true,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Toss"
@@ -1108,6 +1234,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -1133,6 +1260,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Gas",
@@ -1158,6 +1286,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Putt"
@@ -1186,6 +1315,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Buttons only",
     "buttons": [
       "A",
@@ -1211,6 +1341,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Buttons only",
     "buttons": [
       "Left",
@@ -1235,6 +1366,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Throw"
@@ -1258,6 +1390,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Fire"
@@ -1286,6 +1419,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Roll",
@@ -1312,6 +1446,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Gas",
@@ -1343,6 +1478,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Jump"
@@ -1367,6 +1503,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Dive",
@@ -1396,6 +1533,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Bump"
@@ -1419,6 +1557,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Bark"
@@ -1442,6 +1581,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Flap"
@@ -1465,6 +1605,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Slide"
@@ -1488,6 +1629,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Hop"
@@ -1512,6 +1654,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Roll",
@@ -1537,6 +1680,7 @@
       "max": 8
     },
     "coop": true,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Fire"
@@ -1566,6 +1710,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Grab"
@@ -1594,6 +1739,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Buttons only",
     "buttons": [
       "Drop"
@@ -1618,6 +1764,7 @@
       "max": 8
     },
     "coop": true,
+    "phoneScreen": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -1642,6 +1789,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Buttons only",
     "buttons": [
       "◀ Left",
@@ -1671,6 +1819,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Shove"
@@ -1694,6 +1843,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Rotate",
@@ -1718,6 +1868,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [],
     "cover": "/games/tip-tray.svg",
@@ -1740,6 +1891,7 @@
       "max": 8
     },
     "coop": false,
+    "phoneScreen": false,
     "stick": "Joystick",
     "buttons": [
       "Jump"

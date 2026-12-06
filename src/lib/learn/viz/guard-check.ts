@@ -5,7 +5,7 @@
 export const HTTP_PORT = 47801;
 export const GAMES_PORT = 47802;
 /** Built-in games whose manifest says "phoneScreen": "lan" (served under /phone-games/). */
-export const PHONE_SCREEN_GAMES = ["gravel-rush"];
+export const PHONE_SCREEN_GAMES = ["bolt-brawl", "gravel-rush"];
 
 /** `is_local_hostname`: the Host header names this computer (any port). */
 export function isLocalHostname(hostHeader: string): boolean {

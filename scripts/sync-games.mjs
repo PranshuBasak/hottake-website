@@ -29,8 +29,9 @@ const games = readdirSync(gamesDir, { withFileTypes: true })
     copyFileSync(join(gamesDir, d.name, m.cover), join(outCovers, `${m.id}${ext}`));
     const stick = m.controller?.stick ?? "";
     const buttons = m.controller?.buttons ?? [];
-    const credit = m.credits
-      ? { author: m.credits.author ?? null, url: m.credits.url ?? null, license: m.credits.license ?? null, notes: tidy(m.credits.notes) ?? null }
+    // Credits with a link are ports or adaptations of someone's game; without one it is our own game (asset credits ship with it).
+    const credit = m.credits?.url
+      ? { author: m.credits.author ?? null, url: m.credits.url, license: m.credits.license ?? null, notes: tidy(m.credits.notes) ?? null }
       : null;
     return {
       id: m.id,
@@ -40,6 +41,7 @@ const games = readdirSync(gamesDir, { withFileTypes: true })
       tags: m.tags ?? [],
       players: { min: m.players.min, max: m.players.max },
       coop: (m.tags ?? []).includes("co-op"),
+      phoneScreen: m.phoneScreen === "lan",
       stick: stickLabel[stick] ?? stick,
       buttons,
       cover: `/games/${m.id}${ext}`,

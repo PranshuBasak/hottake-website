@@ -14,9 +14,9 @@ export const site = {
     process.env.NEXT_PUBLIC_SITE_URL ||
     (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000")
   ).replace(/\/$/, ""),
-  version: "0.3.0",
-  installerName: "HotTake_0.3.0_x64-setup.exe",
-  installerSizeMb: 22.7,
+  version: "0.3.4",
+  installerName: "HotTake_0.3.4_x64-setup.exe",
+  installerSizeMb: 23.2,
   creator: {
     name: "Pranshu Basak",
     linkedin: "https://www.linkedin.com/in/pranshubasak/",

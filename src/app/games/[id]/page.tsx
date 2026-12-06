@@ -117,7 +117,9 @@ export default async function GamePage({ params }: PageProps<"/games/[id]">) {
               "Start HotTake on the laptop and have everyone scan the QR code.",
               `Make sure ${playersLabel(g)} players are in the lobby${g.players.min > 1 ? ` (at least ${g.players.min})` : ""}.`,
               `The leader picks ${g.name} on the shelf and presses Play.`,
-              `Your phone switches to this game's controls: ${controlsLabel(g)}.`,
+              g.phoneScreen
+                ? `Your phone shows your own view of the game, with the controls on it: ${controlsLabel(g)}. Every phone has to be on the laptop's Wi-Fi or hotspot; this one doesn't work over online play.`
+                : `Your phone switches to this game's controls: ${controlsLabel(g)}.`,
             ].map((step, i) => (
               <li key={step} className="flex gap-4">
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ember/15 font-mono text-sm text-ember">{i + 1}</span>

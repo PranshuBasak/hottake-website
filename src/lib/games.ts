@@ -9,6 +9,8 @@ export type Game = {
   tags: string[];
   players: { min: number; max: number };
   coop: boolean;
+  /** Each phone shows its own view of the game. Works only on the laptop's own Wi-Fi or hotspot, not online. */
+  phoneScreen: boolean;
   stick: string;
   buttons: string[];
   cover: string;

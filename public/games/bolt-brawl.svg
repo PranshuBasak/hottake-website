@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" role="img" aria-labelledby="title">
+<title id="title">Bolt Brawl</title>
+<defs>
+  <linearGradient id="wall" x2="0.9" y2="1"><stop stop-color="#1e3a49"/><stop offset="1" stop-color="#0a111c"/></linearGradient>
+  <linearGradient id="plate" x2=".2" y2="1"><stop stop-color="#fce387"/><stop offset="1" stop-color="#e99623"/></linearGradient>
+  <pattern id="stripe" width="56" height="40" patternUnits="userSpaceOnUse" patternTransform="skewX(-35)"><path d="M0 0h28v40H0z" fill="#f6cb64"/></pattern>
+</defs>
+<path fill="url(#wall)" d="M0 0h1600v900H0z"/>
+<path fill="#24374a" d="m0 600 485-100h746l369 100v300H0z"/>
+<path fill="none" stroke="#45616e" stroke-width="6" d="m0 658 1600 0M0 740h1600M0 850h1600M420 900l196-400M1080 900l-64-400M1390 900l-232-400M112 900l422-400"/>
+<path fill="url(#stripe)" d="M0 827h1600v30H0z" opacity=".9"/>
+<path fill="#111b26" d="M0 0h640L0 570z" opacity=".58"/>
+<g transform="translate(77 143)" fill="#ffe289" font-family="system-ui, sans-serif" font-weight="900" font-style="italic" letter-spacing="-12" font-size="152">
+  <text x="0" y="106">BOLT</text><text x="0" y="241" fill="#fff5d9">BRAWL</text>
+</g>
+<g stroke="#101b25" stroke-linejoin="round" stroke-width="12">
+  <path d="M957 633h430l85 75-41 87h-454l-58-69z" fill="#11151f"/>
+  <path d="M1042 553h287l85 76-79 105h-347l-62-83z" fill="#d99736"/>
+  <path d="m926 651 137-35 72-72h197l83 84-80 51h-342z" fill="url(#plate)"/>
+  <path d="m1125 588-45-141 36-32 81 126-27 70z" fill="#e5a542"/>
+  <path d="m1033 447 24-72 125-9 51 72-27 40-124 18z" fill="#536576"/>
+  <path d="m1057 375 125-9 51 72-140 16z" fill="#8197a4"/>
+  <path d="M1055 656h146l-32 26h-100z" fill="#184158" stroke="none"/>
+  <path d="m1077 663 91-1-11 10h-69z" fill="#75edf0" stroke="none"/>
+  <path d="M566 698h240l-19 80H545z" fill="#11151f"/>
+  <path d="m555 683 132-62 137 1 47 36-67 64H546z" fill="#3eb6c4"/>
+  <path d="m589 679 133-98 124 39-22 38-83-15-106 37z" fill="#9aebdb"/>
+  <path d="m675 688 86-25 55 3-40 25z" fill="#123f58" stroke="none"/>
+</g>
+<g fill="none" stroke="#ffe488" stroke-linecap="round" stroke-width="12"><path d="m916 589-25-53m41 40 21-48m-55 78-58-8m109-5 51-25"/></g>
+</svg>
