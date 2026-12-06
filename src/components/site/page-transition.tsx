@@ -20,6 +20,12 @@ const LAYERS = [
 /** If a page hasn't arrived by now, show whatever is there instead of holding the curtain. */
 const GIVE_UP_MS = 5000;
 
+/**
+ * GSAP slows down with the frame rate, so a starved tab (power saving, a covered window) could take many seconds over
+ * half a second of animation. After this much real time a cover or reveal jumps to its end: it must never hold a link.
+ */
+const MOVE_LIMIT_MS = 1400;
+
 // The fire is drawn once, ahead of time, as a film strip: FRAMES pictures side by side.
 const FRAMES = 16;
 const FRAME_W = 480;
@@ -58,18 +64,26 @@ function drawFireStrip(canvas: HTMLCanvasElement, done: () => void) {
   return () => cancelIdle(id);
 }
 
-/** Calls back once the new page has finished its first burst of work: two quick frames in a row. */
+/** Calls back once the new page has finished its first burst of work: two quick frames in a row, or one second. */
 function whenSettled(fn: () => void) {
   let last = performance.now();
-  const start = last;
   let calm = 0;
+  const stop = () => {
+    cancelAnimationFrame(raf);
+    window.clearTimeout(limit);
+  };
+  const done = () => {
+    stop();
+    fn();
+  };
+  const limit = window.setTimeout(done, 1000);
   let raf = requestAnimationFrame(function tick(now) {
     calm = now - last < 34 ? calm + 1 : 0;
     last = now;
-    if (calm >= 2 || now - start > 1000) fn();
+    if (calm >= 2) done();
     else raf = requestAnimationFrame(tick);
   });
-  return () => cancelAnimationFrame(raf);
+  return stop;
 }
 
 /**
@@ -89,7 +103,7 @@ export function PageTransition() {
   const phase = useRef<"idle" | "cover" | "swap" | "reveal">("idle");
   const burn = useRef<Animation | null>(null);
   const timeline = useRef<gsap.core.Timeline | null>(null);
-  const giveUp = useRef(0);
+  const timer = useRef(0);
   const reveal = useRef<() => void>(() => {});
 
   // Draw the fire when the browser has nothing better to do.
@@ -116,7 +130,7 @@ export function PageTransition() {
       const words = gsap.utils.toArray<HTMLElement>(".fire-word", el);
 
       const rest = contextSafe(() => {
-        window.clearTimeout(giveUp.current);
+        window.clearTimeout(timer.current);
         timeline.current?.kill();
         burn.current?.pause();
         gsap.set(el, { autoAlpha: 0, pointerEvents: "none" });
@@ -124,6 +138,11 @@ export function PageTransition() {
         phase.current = "idle";
         setCurtain("open");
       });
+
+      const finishInTime = () => {
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => timeline.current?.progress(1), MOVE_LIMIT_MS);
+      };
 
       const cover = contextSafe((href: string, text: string) => {
         timeline.current?.kill(); // clicked again while the last one was still lifting
@@ -141,23 +160,25 @@ export function PageTransition() {
               phase.current = "swap";
               setCurtain("closed");
               router.push(href);
-              giveUp.current = window.setTimeout(() => reveal.current(), GIVE_UP_MS);
+              window.clearTimeout(timer.current);
+              timer.current = window.setTimeout(() => reveal.current(), GIVE_UP_MS);
             },
           })
           .to(layers, { yPercent: 0, duration: 0.46, ease: "power3.inOut", stagger: 0.06 })
           .to(words, { yPercent: 0, duration: 0.3, ease: "back.out(1.6)", stagger: 0.04 }, 0.26);
+        finishInTime();
       });
 
       reveal.current = contextSafe(() => {
         if (phase.current !== "swap") return;
         phase.current = "reveal";
         setCurtain("moving");
-        window.clearTimeout(giveUp.current);
         gsap.set(el, { pointerEvents: "none" });
         timeline.current = gsap
           .timeline({ onComplete: rest })
           .to(words, { yPercent: -110, duration: 0.24, ease: "power2.in", stagger: 0.03 })
           .to(layers, { yPercent: -100, duration: 0.56, ease: "power3.inOut", stagger: { each: 0.07, from: "end" } }, 0.04);
+        finishInTime();
       });
 
       // Runs before Next's own link handler, which skips clicks that are already handled.
@@ -176,7 +197,7 @@ export function PageTransition() {
       return () => {
         window.removeEventListener("click", onClick, { capture: true });
         window.removeEventListener("pageshow", onShow);
-        window.clearTimeout(giveUp.current);
+        window.clearTimeout(timer.current);
       };
     },
     { scope: root, dependencies: [router] },
