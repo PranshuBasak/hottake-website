@@ -7,12 +7,14 @@ import { ConsentProvider } from "@/components/site/consent";
 import { Footer } from "@/components/site/footer";
 import { Header } from "@/components/site/header";
 import { HideOnAdmin } from "@/components/site/hide-on-admin";
+import { SeasonLayer } from "@/components/season/season-layer";
 import { PageTransition } from "@/components/site/page-transition";
 import { SoundEffects } from "@/components/site/sound-effects";
 import { ServiceWorkerRegister } from "@/components/site/sw-register";
 import { Tracker } from "@/components/site/tracker";
 import { VercelAnalytics } from "@/components/site/vercel-analytics";
 import { JsonLd, organizationLd, softwareLd, websiteLd } from "@/lib/seo";
+import { SEASON_SCRIPT } from "@/lib/season/season";
 import { share } from "@/lib/share";
 import { site } from "@/lib/site";
 import "./globals.css";
@@ -56,6 +58,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" data-scroll-behavior="smooth" className={`dark ${head.variable} ${body.variable} ${mono.variable} antialiased`} suppressHydrationWarning>
       <body className="min-h-dvh bg-background font-sans text-foreground">
+        {/* Picks the holiday colours before first paint; does nothing the rest of the year. */}
+        <script dangerouslySetInnerHTML={{ __html: SEASON_SCRIPT }} />
         <a
           href="#main"
           className="sr-only z-[200] rounded-full bg-ember px-4 py-2 font-semibold text-[#1a120d] focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
@@ -77,6 +81,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </Suspense>
             <HideOnAdmin>
               <Tracker />
+              <SeasonLayer />
             </HideOnAdmin>
             <VercelAnalytics />
             <SoundEffects />

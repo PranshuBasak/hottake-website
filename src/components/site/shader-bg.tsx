@@ -78,7 +78,7 @@ function canAnimate(): boolean {
 export function ShaderBg({ variant = "hero", className, animated = false }: { variant?: ShaderVariant; className?: string; animated?: boolean }) {
   return (
     <div aria-hidden className={cn("pointer-events-none absolute inset-0 overflow-hidden", className)}>
-      <div className={cn("absolute inset-0", STATIC[variant])} />
+      <div className="absolute inset-0" style={{ backgroundImage: STATIC[variant] }} />
       {animated && <LiveShader variant={variant} />}
       <div className="absolute inset-0 bg-[linear-gradient(90deg,var(--bg-0)_0%,color-mix(in_oklab,var(--bg-0)_55%,transparent)_45%,transparent_100%)]" />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,var(--bg-0)_100%)]" />
@@ -97,8 +97,11 @@ function LiveShader({ variant }: { variant: ShaderVariant }) {
   return live && started && curtain !== "closed" ? <Canvas variant={variant} /> : null;
 }
 
+/** Soft glows in the theme's colours, so they follow the winter palettes too. */
+const glow = (shape: string, color: 1 | 2 | 3 | 4, strength: number) => `radial-gradient(${shape}, color-mix(in srgb, var(--glow-${color}) ${strength}%, transparent), transparent)`;
+
 const STATIC: Record<ShaderVariant, string> = {
-  hero: "bg-[radial-gradient(60%_60%_at_70%_30%,#ff6b4f55,transparent),radial-gradient(50%_50%_at_20%_70%,#ffa94d40,transparent),radial-gradient(40%_40%_at_80%_80%,#ff7ad930,transparent)]",
-  ember: "bg-[radial-gradient(70%_60%_at_50%_100%,#ff6b4f50,transparent),radial-gradient(40%_40%_at_10%_20%,#ffa94d30,transparent)]",
-  dusk: "bg-[radial-gradient(60%_60%_at_30%_30%,#b18cff30,transparent),radial-gradient(60%_60%_at_80%_70%,#ff6b4f40,transparent)]",
+  hero: [glow("60% 60% at 70% 30%", 1, 33), glow("50% 50% at 20% 70%", 2, 25), glow("40% 40% at 80% 80%", 3, 19)].join(","),
+  ember: [glow("70% 60% at 50% 100%", 1, 31), glow("40% 40% at 10% 20%", 2, 19)].join(","),
+  dusk: [glow("60% 60% at 30% 30%", 4, 19), glow("60% 60% at 80% 70%", 1, 25)].join(","),
 };

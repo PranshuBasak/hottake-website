@@ -4,6 +4,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRef } from "react";
 import { ArrowRight, Download } from "lucide-react";
+import { SeasonGreeting } from "@/components/season/greeting";
+import { LaptopSnow } from "@/components/season/snow-trim";
 import { ShaderBg } from "@/components/site/shader-bg";
 import { gsap, registerGsap, shouldAnimate, useGSAP } from "@/lib/motion";
 import type { Game } from "@/lib/games";
@@ -50,8 +52,11 @@ export function Hero({ covers }: { covers: Pick<Game, "id" | "cover">[] }) {
   return (
     <section ref={root} className="grain relative isolate min-h-[100svh] overflow-hidden pt-28 pb-16 sm:pt-36">
       <ShaderBg variant="hero" animated />
+      {/* Winter: Santa flies here, behind the hero's content. */}
+      <div id="winter-sky" aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden" />
       <div className="container-site relative grid items-center gap-14 lg:grid-cols-[1.05fr_1fr]">
         <div>
+          <SeasonGreeting />
           <p className="eyebrow mb-5 inline-flex items-center gap-2 rounded-full border border-amber/25 bg-bg-0/40 px-3 py-1.5 backdrop-blur">
             <span className="size-1.5 rounded-full bg-ok" /> Party-game console · Windows · Free
           </p>
@@ -69,7 +74,7 @@ export function Hero({ covers }: { covers: Pick<Game, "id" | "cover">[] }) {
               href="/api/download"
               data-track="download_click"
               data-track-label="hero"
-              className="group inline-flex h-14 items-center gap-3 rounded-full bg-ember px-7 text-base font-bold text-[#1a120d] shadow-[0_10px_40px_-10px_#ff6b4f] transition-[transform,background,box-shadow] hover:-translate-y-0.5 hover:bg-amber hover:shadow-[0_16px_50px_-10px_#ffa94d] active:translate-y-0 active:scale-[0.98]"
+              className="group inline-flex h-14 items-center gap-3 rounded-full bg-ember px-7 text-base font-bold text-[#1a120d] shadow-[0_10px_40px_-10px_var(--ember)] transition-[transform,background,box-shadow] hover:-translate-y-0.5 hover:bg-amber hover:shadow-[0_16px_50px_-10px_var(--amber)] active:translate-y-0 active:scale-[0.98]"
             >
               <Download className="size-5" aria-hidden />
               Download for Windows
@@ -101,9 +106,10 @@ export function Hero({ covers }: { covers: Pick<Game, "id" | "cover">[] }) {
         <div className="relative [perspective:1400px] lg:mt-6 lg:self-start" aria-hidden>
           <div data-stage className="relative mx-auto aspect-[4/3] w-full max-w-[620px] [transform-style:preserve-3d]">
             <div data-laptop className="absolute inset-x-[4%] top-[6%] [transform-style:preserve-3d]">
-              <div className="rounded-[18px] border border-white/10 bg-[#0b0807] p-2.5 shadow-[0_40px_120px_-20px_rgba(255,107,79,0.45)]">
+              <LaptopSnow />
+              <div className="rounded-[18px] border border-white/10 bg-[#0b0807] p-2.5 shadow-[0_40px_120px_-20px_color-mix(in_srgb,var(--glow-1)_45%,transparent)]">
                 <div className="relative aspect-[16/10] overflow-hidden rounded-[10px] bg-bg-1">
-                  <div className="absolute inset-0 bg-[radial-gradient(80%_80%_at_30%_10%,#ff6b4f33,transparent)]" />
+                  <div className="absolute inset-0 bg-[radial-gradient(80%_80%_at_30%_10%,color-mix(in_srgb,var(--glow-1)_20%,transparent),transparent)]" />
                   <div className="relative flex h-full flex-col p-[4%]">
                     <div className="flex items-center justify-between">
                       <span className="font-heading text-[clamp(10px,1.6vw,16px)] font-extrabold">HotTake</span>

@@ -151,7 +151,9 @@ export default function CookiesPage() {
         <h2>Local storage and what uses no cookies</h2>
         <p>
           Your browser keeps your interface sound preference (<code>ht_sound</code>) and the name you last used
-          for a comment (<code>ht_comment_name</code>) in local storage. Clearing site data removes these preferences.
+          for a comment (<code>ht_comment_name</code>) in local storage. During the winter
+          holidays it also remembers if you paused the snow (<code>ht_snow</code>). Clearing site data removes these
+          preferences.
         </p>
         <p>
           The ASCII animations, sounds and shader background use no cookies. Fonts are bundled with

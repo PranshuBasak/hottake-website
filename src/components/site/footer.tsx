@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Coffee } from "lucide-react";
 import { gameCount, site } from "@/lib/site";
+import { FooterDrift } from "@/components/season/snow-trim";
 import { AsciiArt } from "./ascii-art";
 import { useConsent } from "./consent";
 import { Logo } from "./logo";
@@ -42,7 +43,8 @@ const columns = [
 export function Footer() {
   const { openPreferences } = useConsent();
   return (
-    <footer className="relative mt-24 overflow-hidden border-t border-border bg-bg-1">
+    <footer className="relative mt-24 overflow-x-clip border-t border-border bg-bg-1">
+      <FooterDrift />
       <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-40 opacity-[0.18] [mask-image:linear-gradient(to_top,black,transparent)]">
         <AsciiArt cover piece="campfire" size={9} className="relative overflow-hidden h-full w-full" />
       </div>

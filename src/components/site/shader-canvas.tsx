@@ -2,6 +2,8 @@
 
 import { ShaderGradient, ShaderGradientCanvas } from "@shadergradient/react";
 import { useEffect, useState } from "react";
+import type { Season } from "@/lib/season/season";
+import { useSeason } from "@/lib/season/store";
 import type { ShaderVariant } from "./shader-bg";
 
 const PRESETS: Record<ShaderVariant, React.ComponentProps<typeof ShaderGradient>> = {
@@ -73,7 +75,14 @@ const PRESETS: Record<ShaderVariant, React.ComponentProps<typeof ShaderGradient>
   },
 };
 
+/** Pine and berry at Christmas, midnight blue and gold at New Year. */
+const WINTER: Record<Season, { color1: string; color2: string; color3: string }> = {
+  christmas: { color1: "#0f6b4c", color2: "#08120f", color3: "#a8332b" },
+  newyear: { color1: "#3b34a0", color2: "#0a0a18", color3: "#c98f2e" },
+};
+
 export default function ShaderCanvas({ variant }: { variant: ShaderVariant }) {
+  const season = useSeason();
   const [shown, setShown] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setShown(true), 60);
@@ -90,7 +99,7 @@ export default function ShaderCanvas({ variant }: { variant: ShaderVariant }) {
         lazyLoad
         powerPreference="low-power"
       >
-        <ShaderGradient control="props" animate="on" lightType="3d" grain="off" {...PRESETS[variant]} />
+        <ShaderGradient control="props" animate="on" lightType="3d" grain="off" {...PRESETS[variant]} {...(season && WINTER[season])} />
       </ShaderGradientCanvas>
     </div>
   );

@@ -94,6 +94,13 @@ Metrics are also in the Supabase dashboard: views `metrics_daily`, `metrics_top_
 - **ASCII pieces**: `npm run vendor:ascii` copies the runtime + pieces listed in `scripts/vendor-ascii.mjs` to
   `public/vendor/ascii-magic/` (self-hosted, MIT).
 
+## Winter theme
+
+Switches itself by the visitor's date (`src/lib/season/season.ts`): Christmas 1 to 26 December, New Year 27 December
+to 6 January, then nothing loads until next year. Preview any time with `?season=christmas`, `?season=newyear` or
+`?season=off`. The carols (`src/lib/season/carols.ts`) are out-of-copyright melodies played by a small Web Audio
+synth, so there are no audio files. Music only starts from a button.
+
 ## PWA
 
 `src/app/manifest.ts` (installable, standalone, maskable icon, shortcuts) and `public/sw.js`: pages are

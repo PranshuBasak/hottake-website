@@ -30,7 +30,7 @@ export function Header() {
         gsap.to(bar.current, {
           maxWidth: self.isActive ? 880 : 1216,
           marginTop: self.isActive ? 10 : 0,
-          backgroundColor: self.isActive ? "rgba(23,17,15,0.78)" : "rgba(23,17,15,0)",
+          backgroundColor: self.isActive ? "var(--bar)" : "var(--bar-clear)",
           borderColor: self.isActive ? "rgba(246,236,227,0.10)" : "rgba(246,236,227,0)",
           duration: 0.5,
           ease: "expo.out",

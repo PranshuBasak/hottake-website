@@ -104,6 +104,14 @@
   --chart-4: var(--seat-3);
   --chart-5: var(--seat-4);
   --radius: 0.875rem;
+  /* The header pill, the last stop of the headline gradient, and the section glows. */
+  --bar: rgba(23, 17, 15, 0.78);
+  --bar-clear: rgba(23, 17, 15, 0);
+  --shine: var(--seat-6);
+  --glow-1: #ff6b4f;
+  --glow-2: #ffa94d;
+  --glow-3: #ff7ad9;
+  --glow-4: #b18cff;
   --sidebar: var(--bg-1);
   --sidebar-foreground: #f6ece3;
   --sidebar-primary: var(--ember);
@@ -149,7 +157,7 @@
 
 @layer utilities {
   .text-gradient-ember {
-    background: linear-gradient(100deg, var(--amber), var(--ember) 45%, var(--seat-6));
+    background: linear-gradient(100deg, var(--amber), var(--ember) 45%, var(--shine));
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
@@ -229,3 +237,49 @@
   html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
   html::-webkit-scrollbar, body::-webkit-scrollbar, *::-webkit-scrollbar { display: none; width: 0; height: 0; }
 }
+
+/* ───────────── winter theme ─────────────
+   src/lib/season/season.ts sets data-season on <html> from 1 December to 6 January. */
+:root[data-season="christmas"] {
+  --bg-0: #08120f;
+  --bg-1: #0d1a16;
+  --bg-2: #142620;
+  --bg-3: #1d352c;
+  --ember: #ff6152;
+  --amber: #ffd07a;
+  --shine: #7ee0a1;
+  --muted-foreground: #a8bab0;
+  --border: rgba(228, 246, 237, 0.12);
+  --input: rgba(228, 246, 237, 0.16);
+  --bar: rgba(13, 26, 22, 0.82);
+  --bar-clear: rgba(13, 26, 22, 0);
+  --glow-1: #1f9d6b;
+  --glow-2: #e2453a;
+  --glow-3: #ffd07a;
+  --glow-4: #2f8f8a;
+}
+:root[data-season="newyear"] {
+  --bg-0: #0a0a18;
+  --bg-1: #10101f;
+  --bg-2: #1a1a30;
+  --bg-3: #272745;
+  --ember: #ffb13d;
+  --amber: #ffdc8f;
+  --shine: #7fd4ff;
+  --muted-foreground: #aeacc4;
+  --border: rgba(228, 230, 255, 0.12);
+  --input: rgba(228, 230, 255, 0.16);
+  --bar: rgba(16, 16, 31, 0.82);
+  --bar-clear: rgba(16, 16, 31, 0);
+  --glow-1: #5b52e0;
+  --glow-2: #ffb13d;
+  --glow-3: #7fd4ff;
+  --glow-4: #8b6cff;
+}
+html:not([data-season]) .season-only,
+html:not([data-season="christmas"]) .season-christmas,
+html:not([data-season="newyear"]) .season-newyear {
+  display: none;
+}
+.winter-twinkle { animation: winter-twinkle 2s ease-in-out infinite alternate; will-change: opacity; }
+@keyframes winter-twinkle { to { opacity: 0.25; } }
