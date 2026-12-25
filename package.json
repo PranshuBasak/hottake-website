@@ -10,6 +10,7 @@
     "sync:games": "node scripts/sync-games.mjs",
     "test": "vitest run",
     "upload:release": "node --env-file=.env.local scripts/upload-release.mjs",
+    "upload:platforms": "node --env-file=.env.local scripts/upload-platforms.mjs",
     "vendor:ascii": "node scripts/vendor-ascii.mjs",
     "generate:social": "tsx --env-file-if-exists=.env.local scripts/generate-social.tsx",
     "predev": "node scripts/docs-index.mjs && node scripts/learn-index.mjs && npm run generate:social",
