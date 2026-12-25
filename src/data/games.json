@@ -15,6 +15,8 @@
     },
     "coop": true,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Work"
@@ -45,6 +47,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Shoot",
@@ -75,6 +79,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Jump",
@@ -83,6 +89,36 @@
     "cover": "/games/axe-toss.svg",
     "thumb": "/games/thumbs/axe-toss.webp",
     "credit": null
+  },
+  {
+    "id": "beat-shake",
+    "name": "Beat Shake",
+    "tagline": "Shake your phone as each note lands in your ring.",
+    "description": "Notes fly down your lane towards a ring in your colour. Shake the phone the moment one lands: PERFECT, GOOD and OK depend on your timing, and a long combo is worth more. Everyone plays at once, for about a minute.",
+    "tags": [
+      "party",
+      "rhythm",
+      "motion",
+      "3d"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "phoneScreen": false,
+    "tvPlay": false,
+    "motion": true,
+    "stick": "Move your phone",
+    "buttons": [],
+    "cover": "/games/beat-shake.svg",
+    "thumb": "/games/thumbs/beat-shake.webp",
+    "credit": {
+      "author": "qwendor (Pocket Sports)",
+      "url": "https://github.com/qwendor/pocketsports",
+      "license": "permission",
+      "notes": "Port of Beat Shake from Pocket Sports, used with the author's permission. three.js r128 (MIT), Fredoka font (OFL 1.1)."
+    }
   },
   {
     "id": "beetle-ball",
@@ -100,6 +136,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Kick",
@@ -107,6 +145,30 @@
     ],
     "cover": "/games/beetle-ball.svg",
     "thumb": "/games/thumbs/beetle-ball.webp",
+    "credit": null
+  },
+  {
+    "id": "big-cast",
+    "name": "Big Cast",
+    "tagline": "Flick to cast, hold still, yank when it bites. Heaviest catch wins.",
+    "description": "A fishing contest on one lake. Your phone is the rod: flick to cast, hold still, yank when the float goes under, then tilt back to land it.",
+    "tags": [
+      "party",
+      "motion",
+      "fishing"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "phoneScreen": false,
+    "tvPlay": false,
+    "motion": true,
+    "stick": "Move your phone",
+    "buttons": [],
+    "cover": "/games/big-cast.svg",
+    "thumb": "/games/thumbs/big-cast.webp",
     "credit": null
   },
   {
@@ -126,6 +188,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Bid",
@@ -151,6 +215,8 @@
     },
     "coop": false,
     "phoneScreen": true,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Attack",
@@ -177,6 +243,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Bomb"
@@ -206,6 +274,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "swipe",
     "buttons": [
       "up",
@@ -233,6 +303,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Dash"
@@ -257,6 +329,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "swipe",
     "buttons": [
       "up",
@@ -285,6 +359,8 @@
     },
     "coop": true,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Jump",
@@ -310,6 +386,8 @@
     },
     "coop": true,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Grab",
@@ -340,6 +418,8 @@
     },
     "coop": true,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Jump",
@@ -366,6 +446,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -391,6 +473,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Jump"
@@ -415,6 +499,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -423,6 +509,36 @@
     "cover": "/games/crown-keep.svg",
     "thumb": "/games/thumbs/crown-keep.webp",
     "credit": null
+  },
+  {
+    "id": "dance-off",
+    "name": "Dance Off",
+    "tagline": "Point your phone where the dancer points.",
+    "description": "The dancer strikes a pose to the beat: point your phone the same way and hold it. Up is up, right is right, like a mirror, and a sign shows the next move. It starts slow and ends at double time. Everyone dances at once, for about a minute.",
+    "tags": [
+      "party",
+      "rhythm",
+      "motion",
+      "3d"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "phoneScreen": false,
+    "tvPlay": false,
+    "motion": true,
+    "stick": "Move your phone",
+    "buttons": [],
+    "cover": "/games/dance-off.svg",
+    "thumb": "/games/thumbs/dance-off.webp",
+    "credit": {
+      "author": "qwendor (Pocket Sports)",
+      "url": "https://github.com/qwendor/pocketsports",
+      "license": "permission",
+      "notes": "Port of Dance Off from Pocket Sports, used with the author's permission. three.js r128 (MIT), Fredoka font (OFL 1.1)."
+    }
   },
   {
     "id": "dart-hop",
@@ -440,6 +556,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Buttons only",
     "buttons": [
       "Hop"
@@ -464,6 +582,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Buttons only",
     "buttons": [
       "Dig",
@@ -490,6 +610,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Drop",
@@ -503,7 +625,7 @@
     "id": "echo-crew",
     "name": "Echo Crew",
     "tagline": "Record 3 s of yourself, snap back, and let your ghost hold the plate.",
-    "description": "A co-op puzzle in a painted dusk observatory. Tap Record to copy three seconds of yourself, snap back, and your ghost replays it once and freezes where it ends: solid to stand on, heavy enough to hold a purple plate while you stand on a blue one. Hold every glowing plate together for 1.5 seconds to restore each of three rooms in 180 seconds, run through timed doors, and with a bigger party build a staircase of ghosts to a high ledge.",
+    "description": "A co-op puzzle in a painted dusk observatory. Tap Record to copy three seconds of yourself, snap back, and your ghost replays it once and freezes where it ends: solid to stand on, heavy enough to hold a purple plate while you stand on a blue one. A guided practice without a clock comes first. Then hold every glowing plate together for 1.5 seconds to restore each of three rooms in 180 seconds, run through timed doors, and with six or more players build a staircase of ghosts to the last room's high ledge.",
     "tags": [
       "party",
       "co-op",
@@ -516,6 +638,8 @@
     },
     "coop": true,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -547,6 +671,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -574,6 +700,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "sling",
     "buttons": [
       "Fire",
@@ -599,6 +727,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Peck",
@@ -624,6 +754,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Pass"
@@ -648,6 +780,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Snap"
@@ -672,6 +806,8 @@
     },
     "coop": false,
     "phoneScreen": true,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Gas",
@@ -704,6 +840,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -711,6 +849,30 @@
     ],
     "cover": "/games/gravity-grudge.svg",
     "thumb": "/games/thumbs/gravity-grudge.webp",
+    "credit": null
+  },
+  {
+    "id": "gully-sixer",
+    "name": "Gully Sixer",
+    "tagline": "Swing to bat, flick to bowl, tap to catch. Most points wins.",
+    "description": "Cricket in a narrow lane. Swing your phone like a bat, flick it to bowl, and tap to catch. Over the roof is six; uncle's window is out.",
+    "tags": [
+      "party",
+      "sports",
+      "motion"
+    ],
+    "players": {
+      "min": 2,
+      "max": 8
+    },
+    "coop": false,
+    "phoneScreen": false,
+    "tvPlay": false,
+    "motion": true,
+    "stick": "Move your phone",
+    "buttons": [],
+    "cover": "/games/gully-sixer.svg",
+    "thumb": "/games/thumbs/gully-sixer.webp",
     "credit": null
   },
   {
@@ -729,6 +891,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Choose",
@@ -742,7 +906,7 @@
     "id": "hook-havoc",
     "name": "Hook Havoc",
     "tagline": "Hook, zip and yank rivals into the fog: most points in 75 seconds wins.",
-    "description": "A grappling brawl on rusty scaffolding over a fog-filled pit, for up to eight climbers. Aim with the stick and fire the hook: zip to a gold anchor to swing across the gaps, or yank a rival 240 pixels your way. Hooking a rival in mid-air is worth double, and a hooked climber who drops into the fog gives you a bonus point. 75 seconds, most points wins.",
+    "description": "A grappling brawl on rusty scaffolding over a fog-filled pit, for up to eight climbers. Point at a rival and tap Hook to yank them your way: 1 point, or 2 if they are in the air, plus 1 more if they drop into the fog. Push up and tap Hook to fly to a gold ring and over a gap. 75 seconds, most points wins.",
     "tags": [
       "party",
       "versus",
@@ -755,6 +919,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Jump",
@@ -780,6 +946,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Jump",
@@ -805,6 +973,8 @@
     },
     "coop": true,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Grab",
@@ -830,6 +1000,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Hide"
@@ -854,6 +1026,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Blink"
@@ -878,6 +1052,8 @@
     },
     "coop": true,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -903,6 +1079,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Jump"
@@ -927,6 +1105,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Fire"
@@ -951,6 +1131,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Roll",
@@ -976,6 +1158,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Magnet"
@@ -1001,6 +1185,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Jump",
@@ -1026,6 +1212,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Go"
@@ -1050,6 +1238,8 @@
     },
     "coop": true,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Slice"
@@ -1062,7 +1252,7 @@
     "id": "mirror-mayhem",
     "name": "Mirror Mayhem",
     "tagline": "Steer two mirrored twins at once and land both on your pads.",
-    "description": "Everyone steers two pebble twins at once: a solid one in a warm world on the left and a glassy one in a cool world on the right. Press right and the left twin goes right while the right twin goes left, and Jump jumps both. Land both twins on your two pads for three quarters of a second to score. First to 10 points, or the most at 90 seconds.",
+    "description": "Everyone steers two pebble twins at once: a solid one in a warm world on the left and a glassy one in a cool world on the right. Press right and the left twin goes right while the right twin goes left; Jump jumps both. A pad holds its twin still for a few seconds, so you can bring the other one. Both twins on your two pads: 1 point. Pads climb higher with every point. First to 10, or the most at 90 seconds.",
     "tags": [
       "party",
       "versus",
@@ -1075,10 +1265,11 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
-      "Jump",
-      "Reset"
+      "Jump"
     ],
     "cover": "/games/mirror-mayhem.svg",
     "thumb": "/games/thumbs/mirror-mayhem.webp",
@@ -1100,6 +1291,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Fire"
@@ -1116,8 +1309,8 @@
   {
     "id": "night-siege",
     "name": "Night Siege",
-    "tagline": "Scavenge by day, hold the base by night: five nights, together.",
-    "description": "Top-down zombie survival for 1-6 on one shared screen: scavenge and craft by day, hold the base through five nights of growing waves, and revive downed friends before they bleed out.",
+    "tagline": "Scavenge by day, hold the base by night. Your phone is your view.",
+    "description": "Top-down zombie survival for 1-6. Your phone shows your own survivor up close; the TV, one shared screen, watches the whole base. Scavenge and craft by day, hold out for five nights, and revive friends before they bleed out.",
     "tags": [
       "co-op",
       "survival",
@@ -1128,7 +1321,9 @@
       "max": 6
     },
     "coop": true,
-    "phoneScreen": false,
+    "phoneScreen": true,
+    "tvPlay": true,
+    "motion": false,
     "stick": "Twin stick",
     "buttons": [
       "Fire",
@@ -1161,6 +1356,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Buttons only",
     "buttons": [
       "◀",
@@ -1186,6 +1383,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Boost"
@@ -1210,6 +1409,8 @@
     },
     "coop": true,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Toss"
@@ -1235,6 +1436,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -1244,6 +1447,119 @@
     "cover": "/games/parry-party.svg",
     "thumb": "/games/thumbs/parry-party.webp",
     "credit": null
+  },
+  {
+    "id": "pebble-pass",
+    "name": "Pebble Pass",
+    "tagline": "Knock rivals off their pads with pebbles. Most hits wins.",
+    "description": "Frogs on lily pads paddle one pond and toss pebbles to splash each other.",
+    "tags": [
+      "party",
+      "arena",
+      "action"
+    ],
+    "players": {
+      "min": 2,
+      "max": 8
+    },
+    "coop": false,
+    "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
+    "stick": "Joystick",
+    "buttons": [
+      "Toss"
+    ],
+    "cover": "/games/pebble-pass.svg",
+    "thumb": "/games/thumbs/pebble-pass.webp",
+    "credit": null
+  },
+  {
+    "id": "pier-swords",
+    "name": "Pier Swords",
+    "tagline": "Your phone is the sword. Knock them into the water.",
+    "description": "Everyone stands on one round pier, and each sword copies its player's phone. Slash through a rival to shove them back, hold Block to throw their slash aside and leave them open, and knock them into the water for a point. The pier's edge breaks away, so a round is over in 10 to 20 seconds.",
+    "tags": [
+      "party",
+      "fighting",
+      "motion",
+      "3d"
+    ],
+    "players": {
+      "min": 1,
+      "max": 4
+    },
+    "coop": false,
+    "phoneScreen": false,
+    "tvPlay": false,
+    "motion": true,
+    "stick": "Move your phone",
+    "buttons": [
+      "HOLD TO BLOCK"
+    ],
+    "cover": "/games/pier-swords.svg",
+    "thumb": "/games/thumbs/pier-swords.webp",
+    "credit": {
+      "author": "qwendor (Pocket Sports)",
+      "url": "https://github.com/qwendor/pocketsports",
+      "license": "permission",
+      "notes": "Port of Swordplay from Pocket Sports, used with the author's permission. three.js r128 (MIT), Fredoka font (OFL 1.1)."
+    }
+  },
+  {
+    "id": "pin-parade",
+    "name": "Pin Parade",
+    "tagline": "Swing to bowl. Knock down the parade! Most points wins.",
+    "description": "A bowling race down eight lanes at once. Turn your phone to aim, swing to bowl, and knock down a marching band. Strikes send an elephant next door.",
+    "tags": [
+      "party",
+      "sports",
+      "motion",
+      "3d"
+    ],
+    "players": {
+      "min": 1,
+      "max": 8
+    },
+    "coop": false,
+    "phoneScreen": false,
+    "tvPlay": false,
+    "motion": true,
+    "stick": "Move your phone",
+    "buttons": [],
+    "cover": "/games/pin-parade.svg",
+    "thumb": "/games/thumbs/pin-parade.webp",
+    "credit": null
+  },
+  {
+    "id": "pocket-bowling",
+    "name": "Pocket Bowling",
+    "tagline": "Point, swing your arm, and knock them down.",
+    "description": "Ten-pin bowling with your arm. Point the phone at the pins to aim, then swing back and through: the ball goes by itself. A faster arm throws harder and a twist of the wrist curves it. A match takes about 4 to 5 minutes.",
+    "tags": [
+      "party",
+      "sports",
+      "motion",
+      "3d"
+    ],
+    "players": {
+      "min": 1,
+      "max": 4
+    },
+    "coop": false,
+    "phoneScreen": false,
+    "tvPlay": false,
+    "motion": true,
+    "stick": "Move your phone",
+    "buttons": [],
+    "cover": "/games/pocket-bowling.svg",
+    "thumb": "/games/thumbs/pocket-bowling.webp",
+    "credit": {
+      "author": "qwendor (Pocket Sports)",
+      "url": "https://github.com/qwendor/pocketsports",
+      "license": "permission",
+      "notes": "Port of Bowling from Pocket Sports, used with the author's permission. three.js r128 (MIT), Fredoka font (OFL 1.1)."
+    }
   },
   {
     "id": "pocket-racers",
@@ -1261,6 +1577,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Gas",
@@ -1269,6 +1587,36 @@
     "cover": "/games/pocket-racers.svg",
     "thumb": "/games/thumbs/pocket-racers.webp",
     "credit": null
+  },
+  {
+    "id": "pocket-tennis",
+    "name": "Pocket Tennis",
+    "tagline": "Your phone is the racket. Singles or doubles.",
+    "description": "Tennis where the racket copies your phone. Your player runs to the ball; you swing when the ring closes on it. The ball goes the way you swing, and a faster, better-timed swing hits harder. One player faces the computer, two play singles and four play doubles, each team with its own half of the screen. First to 11 points.",
+    "tags": [
+      "party",
+      "sports",
+      "motion",
+      "3d"
+    ],
+    "players": {
+      "min": 1,
+      "max": 4
+    },
+    "coop": false,
+    "phoneScreen": false,
+    "tvPlay": false,
+    "motion": true,
+    "stick": "Move your phone",
+    "buttons": [],
+    "cover": "/games/pocket-tennis.svg",
+    "thumb": "/games/thumbs/pocket-tennis.webp",
+    "credit": {
+      "author": "qwendor (Pocket Sports)",
+      "url": "https://github.com/qwendor/pocketsports",
+      "license": "permission",
+      "notes": "Port of Tennis from Pocket Sports, used with the author's permission. three.js r128 (MIT), Fredoka font (OFL 1.1)."
+    }
   },
   {
     "id": "putt-panic",
@@ -1287,6 +1635,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Putt"
@@ -1316,6 +1666,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Buttons only",
     "buttons": [
       "A",
@@ -1342,6 +1694,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Buttons only",
     "buttons": [
       "Left",
@@ -1367,6 +1721,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Throw"
@@ -1391,6 +1747,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Fire"
@@ -1420,6 +1778,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Roll",
@@ -1447,6 +1807,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Gas",
@@ -1479,6 +1841,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Jump"
@@ -1504,6 +1868,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Dive",
@@ -1534,6 +1900,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Bump"
@@ -1558,6 +1926,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Bark"
@@ -1582,6 +1952,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Flap"
@@ -1606,6 +1978,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Slide"
@@ -1630,6 +2004,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Hop"
@@ -1655,6 +2031,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Roll",
@@ -1681,6 +2059,8 @@
     },
     "coop": true,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Fire"
@@ -1693,6 +2073,30 @@
       "license": "MIT",
       "notes": "Gameplay ported to HotTake from commit 41ada9f (LICENSE). Ship, UFO, cruiser and flagship sprites by MillionthVector (millionthvector.blogspot.com), CC BY 4.0, tinted (assets/CC-BY-4.0.txt). Renderer, sounds, sectors, respawns and the flagship are HotTake's own. See CREDITS.md."
     }
+  },
+  {
+    "id": "steady-egg",
+    "name": "Steady Egg",
+    "tagline": "Fast music: dance! Slow music: balance your egg! The last whole egg wins.",
+    "description": "An egg on every phone. Dance to blow wind at the others, freeze when it hits you, balance when the music slows. Last whole egg wins.",
+    "tags": [
+      "party",
+      "motion",
+      "music"
+    ],
+    "players": {
+      "min": 2,
+      "max": 8
+    },
+    "coop": false,
+    "phoneScreen": true,
+    "tvPlay": true,
+    "motion": true,
+    "stick": "Move your phone",
+    "buttons": [],
+    "cover": "/games/steady-egg.svg",
+    "thumb": "/games/thumbs/steady-egg.webp",
+    "credit": null
   },
   {
     "id": "sushi-paws",
@@ -1711,6 +2115,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Grab"
@@ -1740,6 +2146,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Buttons only",
     "buttons": [
       "Drop"
@@ -1751,8 +2159,8 @@
   {
     "id": "switch-sync",
     "name": "Switch Sync",
-    "tagline": "Everyone on a plate at once: three temple rooms in 150 seconds.",
-    "description": "A co-op puzzle in a carved jungle temple. Every room has glowing plates that must all be held at the same time for 1.5 seconds. Spread out, ride the lifts, pull the levers and stand your ground together. Three rooms, 150 seconds, and a bigger party gets lift jobs too.",
+    "tagline": "Everyone on your own colour at once: three temple rooms in 150 seconds.",
+    "description": "A co-op puzzle in a carved jungle temple. Everyone gets a plate in their own colour: stand on them all at the same time to win a light, and win the lights to open the door. Jump, ride the lifts and pull levers through three rooms in 150 seconds. Arrows show the way, and the team never waits long for anyone who gets lost.",
     "tags": [
       "party",
       "co-op",
@@ -1765,6 +2173,8 @@
     },
     "coop": true,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "D-pad",
     "buttons": [
       "Jump",
@@ -1790,6 +2200,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Buttons only",
     "buttons": [
       "◀ Left",
@@ -1820,6 +2232,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Shove"
@@ -1844,6 +2258,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Rotate",
@@ -1869,6 +2285,8 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [],
     "cover": "/games/tip-tray.svg",
@@ -1892,12 +2310,38 @@
     },
     "coop": false,
     "phoneScreen": false,
+    "tvPlay": false,
+    "motion": false,
     "stick": "Joystick",
     "buttons": [
       "Jump"
     ],
     "cover": "/games/trap-draft.svg",
     "thumb": "/games/thumbs/trap-draft.webp",
+    "credit": null
+  },
+  {
+    "id": "vault-twist",
+    "name": "Vault Twist",
+    "tagline": "Turn your phone like a safe dial. Click? Hold still! Richest crew wins.",
+    "description": "Two crews race to crack safes at night. Everybody turns their own dial by turning the phone: warmer, warmer, click, hold still.",
+    "tags": [
+      "party",
+      "motion",
+      "teams"
+    ],
+    "players": {
+      "min": 2,
+      "max": 8
+    },
+    "coop": false,
+    "phoneScreen": true,
+    "tvPlay": true,
+    "motion": true,
+    "stick": "Move your phone",
+    "buttons": [],
+    "cover": "/games/vault-twist.svg",
+    "thumb": "/games/thumbs/vault-twist.webp",
     "credit": null
   }
 ]

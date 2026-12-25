@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <defs>
+    <radialGradient id="water" cx="0.5" cy="0.45" r="0.75">
+      <stop offset="0" stop-color="#1b6079"/>
+      <stop offset="1" stop-color="#0e3344"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#water)"/>
+  <!-- the moon's reflection -->
+  <g fill="#fff0c4" opacity="0.2">
+    <rect x="1170" y="70" width="180" height="20" rx="10"/><rect x="1110" y="108" width="270" height="20" rx="10"/>
+    <rect x="1130" y="146" width="280" height="20" rx="10"/><rect x="1100" y="184" width="250" height="20" rx="10"/>
+    <rect x="1170" y="222" width="170" height="20" rx="10"/>
+  </g>
+  <!-- empty pad and splash on the right -->
+  <g transform="translate(1130 400)">
+    <ellipse cx="0" cy="26" rx="215" ry="96" fill="#081f2b" opacity="0.45"/>
+    <path d="M-40 0 L-205 -34 A210 92 0 1 1 -205 34Z" fill="#3ec1ff" stroke="#12231f" stroke-width="14" stroke-linejoin="round"/>
+    <path d="M-40 0 L-172 -24 A178 72 0 1 1 -172 24Z" fill="#3f8f4a"/>
+  </g>
+  <g fill="none" stroke="#e8fbff" stroke-width="12" opacity="0.75">
+    <ellipse cx="1360" cy="610" rx="190" ry="62"/><ellipse cx="1360" cy="610" rx="250" ry="88" opacity="0.5"/>
+  </g>
+  <!-- the splashed frog -->
+  <g stroke="#12231f" stroke-width="12" stroke-linejoin="round">
+    <path d="M1240 610 Q1236 470 1360 466 Q1484 470 1480 610 Q1360 660 1240 610Z" fill="#3ec1ff"/>
+    <circle cx="1300" cy="470" r="46" fill="#fff"/><circle cx="1420" cy="470" r="46" fill="#fff"/>
+    <path d="M1282 452 L1318 488 M1318 452 L1282 488 M1402 452 L1438 488 M1438 452 L1402 488" fill="none"/>
+    <path d="M1312 580 Q1360 548 1408 580" fill="none"/>
+  </g>
+  <g fill="#e8fbff">
+    <path d="M1210 540 Q1160 460 1196 400 Q1216 470 1250 520Z"/><path d="M1510 540 Q1568 470 1540 396 Q1512 466 1476 516Z"/>
+    <circle cx="1180" cy="360" r="15"/><circle cx="1556" cy="352" r="17"/><circle cx="1262" cy="380" r="11"/><circle cx="1470" cy="366" r="12"/>
+  </g>
+  <!-- the pebble that did it -->
+  <path d="M720 372 Q880 250 1090 330" fill="none" stroke="#ff5d73" stroke-width="22" stroke-linecap="round" stroke-dasharray="2 44"/>
+  <ellipse cx="1132" cy="352" rx="42" ry="36" fill="#d9d4c4" stroke="#12231f" stroke-width="12"/>
+  <ellipse cx="1118" cy="338" rx="13" ry="8" fill="#fff"/>
+  <!-- the tosser -->
+  <g transform="translate(440 640)">
+    <ellipse cx="0" cy="34" rx="330" ry="134" fill="#081f2b" opacity="0.45"/>
+    <path d="M-60 0 L-314 -48 A320 128 0 1 1 -314 48Z" fill="#ff5d73" stroke="#12231f" stroke-width="16" stroke-linejoin="round"/>
+    <path d="M-60 0 L-276 -36 A284 104 0 1 1 -276 36Z" fill="#3f8f4a"/>
+  </g>
+  <g stroke="#12231f" stroke-width="15" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M300 640 Q190 640 218 540 Q250 470 330 520Z" fill="#c74656"/><path d="M580 640 Q690 640 662 540 Q630 470 550 520Z" fill="#c74656"/>
+    <path d="M574 470 Q650 440 700 372" fill="none" stroke-width="56"/><path d="M574 470 Q650 440 700 372" fill="none" stroke="#c74656" stroke-width="30"/>
+    <path d="M270 600 Q250 330 440 326 Q630 330 610 600 Q440 690 270 600Z" fill="#ff5d73"/>
+    <path d="M330 604 Q330 480 440 478 Q550 480 550 604 Q440 646 330 604Z" fill="#ffd2d8" stroke="none"/>
+    <circle cx="350" cy="322" r="66" fill="#fff"/><circle cx="530" cy="322" r="66" fill="#fff"/>
+    <circle cx="374" cy="318" r="27" fill="#12231f"/><circle cx="554" cy="318" r="27" fill="#12231f"/>
+    <path d="M340 428 Q440 500 540 428" fill="none"/>
+  </g>
+  <text x="800" y="862" text-anchor="middle" font-family="Arial Rounded MT Bold, Segoe UI, sans-serif" font-weight="900" font-size="124" fill="#fff" stroke="#12231f" stroke-width="20" paint-order="stroke" stroke-linejoin="round">PEBBLE PASS</text>
+</svg>

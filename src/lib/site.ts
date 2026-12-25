@@ -8,15 +8,15 @@ export const site = {
   tagline: "Your laptop is the console. Every phone is a controller.",
   /** Search snippet (≤ 160). Social previews use shareDescription. */
   description:
-    `Turn a Windows laptop into a party-game console. Friends scan a QR code and play ${gameCount} built-in games with their phones as controllers. No app install.`,
+    `Turn your laptop into a party-game console. Friends scan a QR code and play ${gameCount} built-in games with their phones as controllers. No app install.`,
   shareDescription: `Your laptop is the console, every phone a controller. ${gameCount} party games, no app to install.`,
   url: (
     process.env.NEXT_PUBLIC_SITE_URL ||
     (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : "http://localhost:3000")
   ).replace(/\/$/, ""),
-  version: "0.3.4",
-  installerName: "HotTake_0.3.4_x64-setup.exe",
-  installerSizeMb: 23.2,
+  version: "0.4.0",
+  installerName: "HotTake_0.4.0_x64-setup.exe",
+  installerSizeMb: 25.0,
   creator: {
     name: "Pranshu Basak",
     linkedin: "https://www.linkedin.com/in/pranshubasak/",
@@ -38,6 +38,8 @@ export const site = {
     "couch co-op",
     "local multiplayer",
     "Windows party game",
+    "Mac party game",
+    "motion control party games",
     "Jackbox alternative",
     "QR code game",
     "game night",

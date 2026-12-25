@@ -63,7 +63,7 @@ export default function TermsPage() {
       <section id="download">
         <h2>Downloading safely</h2>
         <p>
-          The installer isn&apos;t code-signed yet, so Windows SmartScreen may warn you before running it. Only
+          The installer isn&apos;t code-signed yet, so Windows SmartScreen or macOS may warn you before running it. Only
           download {site.name} from this website. Copies from anywhere else may have been tampered with, and we
           can&apos;t vouch for them.
         </p>

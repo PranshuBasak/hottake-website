@@ -37,7 +37,7 @@ export default function PrivacyPage() {
       <section id="who-we-are">
         <h2>Who we are</h2>
         <p>
-          {site.name} is a free Windows desktop app for party games. This website ({site.url}) markets the app and
+          {site.name} is a free desktop app for party games. This website ({site.url}) markets the app and
           serves the installer download. Both are made and run by {site.creator.name}, an individual developer based
           in India, who is the controller of the personal data described here (&quot;we&quot;, &quot;us&quot;).
         </p>

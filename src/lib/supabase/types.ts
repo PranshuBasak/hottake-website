@@ -51,7 +51,7 @@ export type Database = {
         Returns: { check_count: number; previous_checked_at: string | null; checked_at: string }[];
       };
       log_download: {
-        Args: { p_release_id: number; p_visitor_id: string | null; p_ip: string | null; p_country: string | null; p_referrer: string | null };
+        Args: { p_release_id: number | null; p_visitor_id: string | null; p_ip: string | null; p_country: string | null; p_referrer: string | null };
         Returns: undefined;
       };
     };

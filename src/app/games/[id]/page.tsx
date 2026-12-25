@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Download, ExternalLink, Gamepad2, Users } from "lucide-react";
 import { GameCard } from "@/components/games/catalogue";
 import { GameFeedback } from "@/components/games/game-feedback";
+import { DownloadLink } from "@/components/site/download-link";
 import { Reveal, SplitHeading } from "@/components/site/reveal";
 import { ShaderBg } from "@/components/site/shader-bg";
 import { controlsLabel, getGame, getGames, playersLabel } from "@/lib/games";
@@ -117,9 +118,11 @@ export default async function GamePage({ params }: PageProps<"/games/[id]">) {
               "Start HotTake on the laptop and have everyone scan the QR code.",
               `Make sure ${playersLabel(g)} players are in the lobby${g.players.min > 1 ? ` (at least ${g.players.min})` : ""}.`,
               `The leader picks ${g.name} on the shelf and presses Play.`,
-              g.phoneScreen
+              g.motion
+                ? "Tap Use motion on your phone and hold it tight. The first time, the browser warns about the laptop's own secure page: tap Show Details and visit the website on iPhone, or Advanced and Proceed on Android. Play with touch works too."
+                : g.phoneScreen && !g.tvPlay
                 ? `Your phone shows your own view of the game, with the controls on it: ${controlsLabel(g)}. Every phone has to be on the laptop's Wi-Fi or hotspot; this one doesn't work over online play.`
-                : `Your phone switches to this game's controls: ${controlsLabel(g)}.`,
+                : `Your phone switches to this game's controls: ${controlsLabel(g)}.${g.tvPlay ? " On the laptop's Wi-Fi it also shows your own view of the game." : ""}`,
             ].map((step, i) => (
               <li key={step} className="flex gap-4">
                 <span className="grid size-8 shrink-0 place-items-center rounded-full bg-ember/15 font-mono text-sm text-ember">{i + 1}</span>
@@ -132,14 +135,12 @@ export default async function GamePage({ params }: PageProps<"/games/[id]">) {
           <div className="rounded-3xl border border-border bg-bg-1 p-6">
             <h2 className="text-lg font-bold">Ready to play?</h2>
             <p className="mt-2 text-sm text-muted-foreground">{g.name} comes with HotTake, along with {getGames().length - 1} other games.</p>
-            <a
-              href="/api/download"
-              data-track="download_click"
-              data-track-label={`game:${g.id}`}
+            <DownloadLink
+              label={`game:${g.id}`}
               className="mt-5 flex h-12 items-center justify-center gap-2 rounded-full bg-ember font-semibold text-[#1a120d] transition-colors hover:bg-amber"
             >
               <Download className="size-4" aria-hidden /> Download HotTake
-            </a>
+            </DownloadLink>
           </div>
           {g.credit && (
             <div className="rounded-3xl border border-border bg-bg-1 p-6">

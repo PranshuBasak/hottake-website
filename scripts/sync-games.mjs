@@ -28,6 +28,7 @@ const games = readdirSync(gamesDir, { withFileTypes: true })
     const ext = extname(m.cover);
     copyFileSync(join(gamesDir, d.name, m.cover), join(outCovers, `${m.id}${ext}`));
     const stick = m.controller?.stick ?? "";
+    const motion = (m.controller?.motion ?? []).length > 0;
     const buttons = m.controller?.buttons ?? [];
     // Credits with a link are ports or adaptations of someone's game; without one it is our own game (asset credits ship with it).
     const credit = m.credits?.url
@@ -42,7 +43,9 @@ const games = readdirSync(gamesDir, { withFileTypes: true })
       players: { min: m.players.min, max: m.players.max },
       coop: (m.tags ?? []).includes("co-op"),
       phoneScreen: m.phoneScreen === "lan",
-      stick: stickLabel[stick] ?? stick,
+      tvPlay: m.tvPlay === true,
+      motion,
+      stick: motion && stick === "none" ? "Move your phone" : (stickLabel[stick] ?? stick),
       buttons,
       cover: `/games/${m.id}${ext}`,
       thumb: `/games/thumbs/${m.id}.webp`,

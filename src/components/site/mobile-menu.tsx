@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Download } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { nav } from "@/lib/site";
+import { DownloadLink, DownloadOs } from "./download-link";
 import { Logo } from "./logo";
 
 export default function MobileMenu({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
@@ -25,14 +26,12 @@ export default function MobileMenu({ open, onOpenChange }: { open: boolean; onOp
               </li>
             ))}
           </ul>
-          <a
-            href="/api/download"
-            data-track="download_click"
-            data-track-label="mobile-menu"
+          <DownloadLink
+            label="mobile-menu"
             className="mt-6 flex h-12 items-center justify-center gap-2 rounded-full bg-ember font-semibold text-[#1a120d]"
           >
-            <Download className="size-4" aria-hidden /> Download for Windows
-          </a>
+            <Download className="size-4" aria-hidden /> Download for <DownloadOs />
+          </DownloadLink>
         </nav>
       </SheetContent>
     </Sheet>

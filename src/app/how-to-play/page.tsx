@@ -8,14 +8,14 @@ import { Reveal, SplitHeading } from "@/components/site/reveal";
 import { ShaderBg } from "@/components/site/shader-bg";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { JsonLd, breadcrumbLd, faqLd } from "@/lib/seo";
-import { gameCount, site } from "@/lib/site";
+import { gameCount } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "How to play: set up a HotTake party in 2 minutes",
   description:
-    "Install HotTake on a Windows laptop, have friends scan the QR code, and play. Setup steps, phone/gamepad/keyboard controls, tournaments, online play and troubleshooting.",
+    "Install HotTake on a laptop, have friends scan the QR code, and play. Setup steps, phone/gamepad/keyboard controls, tournaments, online play and troubleshooting.",
   alternates: { canonical: "/how-to-play" },
-  ...share({ path: "/how-to-play", title: "How to play HotTake", description: "Install on a Windows laptop, friends scan the QR code, play. Setup, controls and troubleshooting." }),
+  ...share({ path: "/how-to-play", title: "How to play HotTake", description: "Install on a laptop, friends scan the QR code, play. Setup, controls and troubleshooting." }),
 };
 
 const sections = [
@@ -31,8 +31,8 @@ const sections = [
 ];
 
 const setup = [
-  { t: "Install and open HotTake", d: `Run ${site.installerName}. HotTake opens fullscreen on the lobby. Plug the laptop into a TV for the full effect.` },
-  { t: "Allow network access", d: "The first time, Windows asks whether HotTake may use the network. Click Allow, otherwise phones can't reach the laptop." },
+  { t: "Install and open HotTake", d: `Get it from the download page and run it. HotTake opens fullscreen on the lobby. Plug the laptop into a TV for the full effect.` },
+  { t: "Allow network access", d: "The first time, Windows or macOS asks whether HotTake may use the network. Click Allow, otherwise phones can't reach the laptop." },
   { t: "Everyone joins the same Wi-Fi", d: "Phones scan the QR code on screen, or open the address shown and type the four-letter room code." },
   { t: "The first phone in is the leader", d: "The leader picks a game with their phone (it works as a remote) or the laptop's arrow keys, then presses Play." },
   { t: "Play", d: "Each phone turns into that game's controller. When the round ends, everyone lands back in the lobby with the results." },
@@ -42,9 +42,10 @@ const faq = [
   { q: "Do my friends need to install anything?", a: "No. The controller is a web page served by your laptop. Any modern phone browser works: scan the QR code and you're in." },
   { q: "Is HotTake free?", a: `Yes. HotTake and all ${gameCount} built-in games are free to download and play.` },
   { q: "Does it need the internet?", a: "Not for local play. Everything runs on your laptop and phones talk to it over your Wi-Fi. Internet is only used for optional online play." },
-  { q: "How many people can play?", a: "Up to 8 players at once, depending on the game. Some games work solo, and three are co-op." },
-  { q: "Does it work on Mac or Linux?", a: "Not yet. The host app is Windows 10/11 only. Phones can be iPhone or Android." },
+  { q: "How many people can play?", a: "Up to 8 players at once, depending on the game. Some games work solo, and some are co-op." },
+  { q: "Does it work on Mac or Linux?", a: "Yes, since version 0.4.0: Macs with macOS 11 or newer, and Ubuntu 22.04, Debian 12 or newer. Phones can be iPhone or Android." },
   { q: "Why does Windows say it protected my PC?", a: "The installer isn't code-signed yet, so SmartScreen shows a warning. Click More info, then Run anyway. Only download HotTake from this website." },
+  { q: "Why does my phone say the connection isn't private?", a: "Phones only share their motion sensors with secure pages, so for motion games your laptop makes its own certificate, and the browser warns once because it doesn't know it. On iPhone tap Show Details, then visit this website. On Android tap Advanced, then Proceed. Or choose Play with touch." },
   { q: "Can I use a gamepad or keyboard?", a: "Yes. Plug in a USB or Bluetooth gamepad and press Start to join, or add keyboard players under Options › Players." },
 ];
 
@@ -75,7 +76,7 @@ export default function HowToPlayPage() {
             <h2 id="before-h" className="text-3xl font-bold">Before you start</h2>
             <Reveal className="mt-6 grid gap-4 sm:grid-cols-3">
               {[
-                { icon: Download, t: "A Windows laptop", d: "Windows 10 or 11 with WebView2 (built into Windows 11)." },
+                { icon: Download, t: "A laptop", d: "Windows 10 or 11, a Mac, or Ubuntu or Debian Linux." },
                 { icon: Wifi, t: "One Wi-Fi network", d: "The laptop and every phone on the same network." },
                 { icon: ShieldCheck, t: "A phone each", d: "iPhone or Android with a recent browser. No app." },
               ].map((c) => (
@@ -166,7 +167,7 @@ export default function HowToPlayPage() {
                   t: "Phones say the address is unreachable",
                   d: "Your router probably keeps Wi-Fi devices apart (AP or client isolation, common on guest, office and ISP Wi-Fi). Turn it off in the router, or switch on Windows Mobile Hotspot on the laptop and have phones join that. HotTake spots the hotspot within seconds; pick it under Options › Network. Online play also works around it.",
                 },
-                { t: "Nobody can connect at all", d: "Check that you clicked Allow on the Windows firewall prompt. If you missed it, allow HotTake under Windows Security › Firewall › Allow an app." },
+                { t: "Nobody can connect at all", d: "Check that you clicked Allow on the Windows firewall prompt. If you missed it, allow HotTake under Windows Security › Firewall › Allow an app. On a Mac, check HotTake is on under System Settings › Privacy & Security › Local Network." },
                 { t: "Windows protected your PC", d: "The installer isn't code-signed yet. Click More info, then Run anyway. Only download HotTake from this site." },
                 { t: "Controls feel laggy", d: "Press F3: a player on WebSocket instead of WebRTC is on the slower fallback. Move closer to the router, or use the laptop hotspot." },
               ].map((x) => (

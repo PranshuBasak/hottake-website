@@ -31,7 +31,7 @@
    {
     "id": "whats-in-here",
     "title": "What's in here",
-    "text": "Section Read it when you want to… --- --- Architecture understand the pieces: the Rust host core, the host screen, the phone controller and how input travels Making games build your own game with the Screen SDK, test it with bots and share it as a zip Build & contribute build the Windows app from source, run online play on your own domain, port it to macOS or Linux, or send a change"
+    "text": "Section Read it when you want to… --- --- Architecture understand the pieces: the Rust host core, the host screen, the phone controller and how input travels Making games build your own game with the Screen SDK, test it with bots and share it as a zip Build & contribute build the app from source for Windows, macOS or Linux, run online play on your own domain, or send a change"
    },
    {
     "id": "hottake-in-one-minute",
@@ -41,7 +41,7 @@
    {
     "id": "where-to-start",
     "title": "Where to start",
-    "text": "1. New to the codebase: read Architecture, then Host core. 2. Want to make a game: start with Making games and keep the SDK reference open. 3. Want to help with the app itself, including a macOS build: read Building from source, macOS and Linux and Contributing. Press / or Ctrl K anywhere in the docs to search."
+    "text": "1. New to the codebase: read Architecture, then Host core. 2. Want to make a game: start with Making games and keep the SDK reference open. 3. Want to help with the app itself, including the Mac and Linux versions: read Building from source, macOS and Linux and Contributing. Press / or Ctrl K anywhere in the docs to search."
    }
   ]
  },
@@ -1640,80 +1640,35 @@
  },
  {
   "slug": "macos-linux",
-  "title": "Porting to macOS and Linux",
-  "description": "What is Windows-specific in HotTake today, what to change for macOS and Linux, a first-build plan, a checklist, and how to report results.",
+  "title": "macOS and Linux",
+  "description": "How the Mac and Linux versions of HotTake are built, tested and released, what differs from Windows, what is still open, and how to report results.",
   "section": "Build & contribute",
   "order": 3,
   "headings": [
    {
     "depth": 2,
-    "title": "Audit: what is Windows-specific today",
-    "id": "audit-what-is-windows-specific-today"
-   },
-   {
-    "depth": 3,
-    "title": "Config folder uses %APPDATA% (verified in code)",
-    "id": "config-folder-uses-appdata-verified-in-code"
-   },
-   {
-    "depth": 3,
-    "title": "cloudflared lookup and lifetime (verified in code)",
-    "id": "cloudflared-lookup-and-lifetime-verified-in-code"
-   },
-   {
-    "depth": 3,
-    "title": "Hotspot detection and adapter names (verified in code)",
-    "id": "hotspot-detection-and-adapter-names-verified-in-code"
-   },
-   {
-    "depth": 3,
-    "title": "Windows-only tests (verified in code)",
-    "id": "windows-only-tests-verified-in-code"
-   },
-   {
-    "depth": 3,
-    "title": "Path rules that stay as they are (verified in code)",
-    "id": "path-rules-that-stay-as-they-are-verified-in-code"
-   },
-   {
-    "depth": 3,
-    "title": "Firewall (verified in code)",
-    "id": "firewall-verified-in-code"
-   },
-   {
-    "depth": 3,
-    "title": "Webview assumptions (verified in code, plus guidance)",
-    "id": "webview-assumptions-verified-in-code-plus-guidance"
-   },
-   {
-    "depth": 3,
-    "title": "Bundling (verified in code)",
-    "id": "bundling-verified-in-code"
-   },
-   {
-    "depth": 3,
-    "title": "Tooling and docs (verified in code)",
-    "id": "tooling-and-docs-verified-in-code"
+    "title": "What differs from Windows",
+    "id": "what-differs-from-windows"
    },
    {
     "depth": 2,
-    "title": "macOS specifics (general guidance)",
-    "id": "macos-specifics-general-guidance"
+    "title": "Build on Linux",
+    "id": "build-on-linux"
    },
    {
     "depth": 2,
-    "title": "Linux specifics (general guidance)",
-    "id": "linux-specifics-general-guidance"
+    "title": "Build on macOS",
+    "id": "build-on-macos"
    },
    {
     "depth": 2,
-    "title": "First macOS build: step by step",
-    "id": "first-macos-build-step-by-step"
+    "title": "Release",
+    "id": "release"
    },
    {
     "depth": 2,
-    "title": "Porting checklist",
-    "id": "porting-checklist"
+    "title": "Still open",
+    "id": "still-open"
    },
    {
     "depth": 2,
@@ -1724,78 +1679,38 @@
   "chunks": [
    {
     "id": "",
-    "title": "Porting to macOS and Linux",
-    "text": "HotTake ships for Windows only today, but it was written to stay portable: Rust, Tauri 2 and plain web code, no Windows UI frameworks. This page lists what is Windows-specific right now and what a macOS or Linux build needs. Each item is marked: - Verified in code : found in the HotTake source as described. - General guidance : standard Tauri or OS practice, not yet tried with HotTake. Treat these"
+    "title": "macOS and Linux",
+    "text": "HotTake runs on macOS and Linux since version 0.4.0. Players get the files from the download page; this page is for people who build or test them. System File Tested so far --- --- --- Mac, Apple silicon .dmg Built and started on a Mac mini M2; the window loads the host screen Mac, Intel .dmg Built only; not yet started on an Intel Mac Ubuntu 22.04+, Debian 12+ (x86-64) .deb Rust host tests pass; "
    },
    {
-    "id": "config-folder-uses-appdata-verified-in-code",
-    "title": "Config folder uses %APPDATA% (verified in code)",
-    "text": "host core::config dir() in crates/host-core/src/lib.rs returns HOTTAKE CONFIG DIR if set, else %APPDATA%\\HotTake. macOS and Linux have no APPDATA variable, so it returns nothing. As a result: - The game library is off. Imports fail with \"the game library is unavailable (no config folder)\". - Online play finds no online.json and stays hidden. Change: add a per-OS fallback. A sketch, not yet in the "
+    "id": "what-differs-from-windows",
+    "title": "What differs from Windows",
+    "text": "- Config folder: ~/Library/Application Support/HotTake on macOS, $XDG CONFIG HOME/hottake or ~/.config/hottake on Linux, %APPDATA%\\HotTake on Windows. HOTTAKE CONFIG DIR overrides all three. - Webview: the host screen runs in WKWebView on macOS and WebKitGTK on Linux instead of WebView2. WebRTC lives in the Rust core, so WebKitGTK's missing RTCPeerConnection doesn't matter. - cloudflared: apps ope"
    },
    {
-    "id": "cloudflared-lookup-and-lifetime-verified-in-code",
-    "title": "cloudflared lookup and lifetime (verified in code)",
-    "text": "In crates/host-core/src/online.rs: - find cloudflared() checks HOTTAKE CLOUDFLARED, then PATH, then Program Files folders. It already uses cloudflared (no .exe) off Windows. - On Windows, cloudflared is started with CREATE NO WINDOW and put in a job object (windows-sys, a cfg(windows) dependency in crates/host-core/Cargo.toml). The job kills the tunnel when HotTake exits, even on a forced close. E"
+    "id": "build-on-linux",
+    "title": "Build on Linux",
+    "text": "On Ubuntu 22.04, the oldest system the package supports (a build made on a newer one won't start there): You also need Rust and Node 22.18 or newer. On a Windows PC the same works inside WSL: scripts/wsl-setup.sh prepares the system and scripts/wsl-build.sh tests, builds, installs and starts the app. There is an AppImage target too. It carries its own copy of WebKitGTK and the media libraries, so "
    },
    {
-    "id": "hotspot-detection-and-adapter-names-verified-in-code",
-    "title": "Hotspot detection and adapter names (verified in code)",
-    "text": "crates/host-core/src/net.rs picks the LAN addresses for the QR code: - is windows hotspot() treats 192.168.137.x as Windows Mobile Hotspot or Wi-Fi Direct. It ranks it after the shared Wi-Fi and labels it \"Laptop hotspot / direct link\". - Virtual adapters are skipped by name hints: vethernet, virtualbox, vmware, wsl, hyper-v, docker, tailscale, zerotier, loopback. - Other addresses are labelled wi"
+    "id": "build-on-macos",
+    "title": "Build on macOS",
+    "text": "With the Xcode command line tools (xcode-select --install), Rust and Node: Use x86 64-apple-darwin for Intel. Without a Mac, codemagic.yaml builds both on Codemagic. createUpdaterArtifacts: false is there because only the release PC has the updater's private key."
    },
    {
-    "id": "windows-only-tests-verified-in-code",
-    "title": "Windows-only tests (verified in code)",
-    "text": "Three tests are [cfg(windows)] and simply don't run elsewhere: - library.rs: hidden folders are refused through links and short names, which uses cmd /C mklink /J and 8.3 short names. - library.rs: removing a locked imported game is a disk error, which uses Windows share modes. - tests/library.rs: a junction out of a dev folder is not followed, which uses mklink /J. The code they protect (canonica"
+    "id": "release",
+    "title": "Release",
+    "text": "1. Publish Windows first with npm run release; it sets the version in the feed. 2. Put the Mac and Linux files in release/ and sign the .deb and both .app.tar.gz files with npm run sign. 3. In the website repo, npm run upload:platforms -- <version <files uploads them, adds them to latest.json for updates and lists them in downloads.json, which the download page reads."
    },
    {
-    "id": "path-rules-that-stay-as-they-are-verified-in-code",
-    "title": "Path rules that stay as they are (verified in code)",
-    "text": "Zip import and manifest paths refuse backslashes, drive letters, Windows device names (con, nul…), characters Windows cannot store, and names that differ only in case. These rules are stricter than macOS or Linux need, and that is deliberate: a game zipped on a Mac must still unpack on Windows. Keep them. Rust code joins paths with PathBuf::join; no hard-coded separators were found outside tests."
-   },
-   {
-    "id": "firewall-verified-in-code",
-    "title": "Firewall (verified in code)",
-    "text": "There is no netsh or firewall code. On Windows the OS prompts the first time HotTake listens on 0.0.0.0. HotTake needs 47801/tcp from the LAN and 47810–47899/udp for WebRTC. Port 47802 is loopback-only."
-   },
-   {
-    "id": "webview-assumptions-verified-in-code-plus-guidance",
-    "title": "Webview assumptions (verified in code, plus guidance)",
-    "text": "The window loads http://127.0.0.1:47801/host/ as an external URL (apps/desktop/src-tauri/src/main.rs). No IPC is used, and no WebView2-only API was found in web/. WebRTC is handled in the Rust core, not the webview, so WebKitGTK's lack of RTCPeerConnection doesn't matter. Still check: - macOS WKWebView (general guidance): that plain-HTTP loads from 127.0.0.1 are allowed (if not, add NSAllowsLocalN"
-   },
-   {
-    "id": "bundling-verified-in-code",
-    "title": "Bundling (verified in code)",
-    "text": "tauri.conf.json sets bundle.targets to [\"nsis\"] with a Windows-only nsis block. icon.icns is already in the icon list. The windows subsystem attribute in main.rs is ignored on other targets. (app.windows: [] in the config is the Tauri window list, not the OS.)"
-   },
-   {
-    "id": "tooling-and-docs-verified-in-code",
-    "title": "Tooling and docs (verified in code)",
-    "text": "- scripts/screenshot-window.ps1 is PowerShell calling user32.dll: Windows only. - The README's automated runs use headless msedge, and --cdp against the desktop app uses WEBVIEW2 ADDITIONAL BROWSER ARGUMENTS. WKWebView and WebKitGTK don't speak the Chrome DevTools Protocol. On macOS and Linux, run --cdp bot runs against npm run dev with headless Chrome or Chromium on the host page. - The Developer"
-   },
-   {
-    "id": "macos-specifics-general-guidance",
-    "title": "macOS specifics (general guidance)",
-    "text": "- Platform config: add apps/desktop/src-tauri/tauri.macos.conf.json; Tauri merges it over tauri.conf.json on macOS: - Info.plist: Tauri merges src-tauri/Info.plist. On macOS 15 and later, the laptop sends WebRTC checks to phones on the LAN, which triggers the Local Network prompt. Add a reason string: - Firewall: with the application firewall on, macOS asks to accept incoming connections. Unsigned"
-   },
-   {
-    "id": "linux-specifics-general-guidance",
-    "title": "Linux specifics (general guidance)",
-    "text": "- Build dependencies (Debian/Ubuntu): - Platform config: apps/desktop/src-tauri/tauri.linux.conf.json with \"bundle\": { \"targets\": [\"deb\", \"appimage\"] }. - Firewall: nothing prompts. With ufw on, open the ports: - Graphics: if the window is blank or slow on some GPU drivers, try WEBKIT DISABLE DMABUF RENDERER=1, and measure frame times."
-   },
-   {
-    "id": "first-macos-build-step-by-step",
-    "title": "First macOS build: step by step",
-    "text": "1. Install the Xcode command line tools (xcode-select --install), Rust via rustup, and Node 22.18 or newer. 2. In the repo: npm install, then npm test. 3. cargo test --workspace. Expect the three Windows-only tests to be skipped; everything else should pass. Note any failures. 4. Run the headless host with a config folder: HOTTAKE CONFIG DIR=$HOME/hottake-dev npm run dev. Open http://127.0.0.1:478"
-   },
-   {
-    "id": "porting-checklist",
-    "title": "Porting checklist",
-    "text": "- [ ] config dir() has macOS and Linux fallbacks - [ ] cloudflared found in Homebrew and system paths; orphan handling on macOS and Linux - [ ] Hotspot subnets and adapter labels for macOS and Linux in net.rs - [ ] Unix twins for the three Windows-only tests - [ ] tauri.macos.conf.json and tauri.linux.conf.json with bundle targets - [ ] Info.plist with NSLocalNetworkUsageDescription - [ ] Host scr"
+    "id": "still-open",
+    "title": "Still open",
+    "text": "- [ ] A full party with real phones on macOS and on Linux - [ ] The Intel build started on an Intel Mac - [ ] An in-app update from 0.4.0 to the next version on macOS and Linux - [ ] Fullscreen, gamepads, sound and the heavy 3D games in WKWebView and WebKitGTK - [ ] Hotspot detection in net.rs: only the Windows hotspot subnet (192.168.137.x) is known. macOS Internet Sharing commonly uses 192.168.2"
    },
    {
     "id": "how-to-help",
     "title": "How to help",
-    "text": "If you try HotTake on macOS or Linux, please share what happened, even if it's only \"the tests pass\". Open an issue, or a PR if you have a fix. Include: - OS and version, CPU (Apple silicon, Intel, x86 64, ARM) and, for Linux, the distro and WebKitGTK version. - Which steps above you got through, and the first one that failed, with the error text. - Which games ran well and which were slow, plus t"
+    "text": "Tell us how it went, even if it's only \"it starts\". Open an issue, or a PR if you have a fix. Include: - OS and version, CPU and, for Linux, the distro and WebKitGTK version. - Which games ran well and which were slow, plus the phone path you saw with F3 (WebRTC, WebRTC relay or WebSocket). - The error text, if something failed. See Contributing for how to get the source and how changes are propos"
    }
   ]
  },

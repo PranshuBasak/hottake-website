@@ -5,6 +5,7 @@ import { useRef } from "react";
 import { ArrowRight, Download } from "lucide-react";
 import { LinkedinIcon } from "@/components/site/brand-icons";
 import { AsciiArt } from "@/components/site/ascii-art";
+import { DownloadLink } from "@/components/site/download-link";
 import { Reveal, SplitHeading } from "@/components/site/reveal";
 import { ShaderBg } from "@/components/site/shader-bg";
 import { SubscribeForm } from "@/components/site/subscribe-form";
@@ -77,20 +78,18 @@ export function FinalCta() {
             <span id="cta-title">Grab the laptop. Pass the snacks.</span>
           </SplitHeading>
           <p className="mx-auto mt-5 max-w-xl text-lg text-muted-foreground">
-            Free for Windows 10 and 11. A {site.installerSizeMb} MB installer, nothing to set up on the phones.
+            Free for Windows, Mac and Linux. About 30 MB to download, nothing to set up on the phones.
           </p>
           <div className="mt-9 flex justify-center">
-            <a
-              href="/api/download"
-              data-track="download_click"
-              data-track-label="final-cta"
+            <DownloadLink
+              label="final-cta"
               className="inline-flex h-14 items-center gap-3 rounded-full bg-foreground px-8 text-base font-bold text-[#1a120d] transition-transform hover:-translate-y-0.5 active:scale-[0.98]"
             >
               <Download className="size-5" aria-hidden /> Download HotTake
-            </a>
+            </DownloadLink>
           </div>
           <div className="mx-auto mt-14 max-w-md text-left">
-            <p className="mb-3 text-center text-sm font-semibold">Not on Windows tonight? Get an email when new games land.</p>
+            <p className="mb-3 text-center text-sm font-semibold">No party tonight? Get an email when new games land.</p>
             <SubscribeForm source="home-cta" />
           </div>
         </div>

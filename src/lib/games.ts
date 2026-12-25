@@ -9,8 +9,12 @@ export type Game = {
   tags: string[];
   players: { min: number; max: number };
   coop: boolean;
-  /** Each phone shows its own view of the game. Works only on the laptop's own Wi-Fi or hotspot, not online. */
+  /** Each phone shows its own view of the game, on the laptop's own Wi-Fi or hotspot. */
   phoneScreen: boolean;
+  /** A phone-screen game that also shows everyone on the TV, so phones without their own view can play. */
+  tvPlay: boolean;
+  /** Played by moving the phone: swinging, tilting, pointing or turning it. */
+  motion: boolean;
   stick: string;
   buttons: string[];
   cover: string;

@@ -21,5 +21,6 @@ export const creator = {
     { date: "Nov 2026", title: "Wave 6 · instant pack", body: "Ten pick-up-and-play arena games with sound effects, and in-app updates from version 0.2.0." },
     { date: "Nov 2026", title: "Wave 7 · 70 games", body: "Nineteen new games including Splash Volley, Kitchen Catch and Scrap Rally, plus a 3D overhaul of Putt Panic in version 0.3.0." },
     { date: "Dec 2026", title: "Version 0.3.4 · 73 games", body: "Bolt Brawl and Gravel Rush put your own camera on your phone, and Harbor Deals brings a full property-trading board game. The app gets a game library with search." },
+    { date: "Dec 2026", title: "Version 0.4.0 · 84 games", body: "Ten games played by moving your phone, from tennis and bowling to street cricket and safe cracking, plus Pebble Pass. HotTake now also runs on Mac and Linux." },
   ],
 };

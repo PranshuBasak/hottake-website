@@ -6,6 +6,7 @@ import { useRef } from "react";
 import { ArrowRight, Download } from "lucide-react";
 import { SeasonGreeting } from "@/components/season/greeting";
 import { LaptopSnow } from "@/components/season/snow-trim";
+import { DownloadLink, DownloadOs } from "@/components/site/download-link";
 import { ShaderBg } from "@/components/site/shader-bg";
 import { gsap, registerGsap, shouldAnimate, useGSAP } from "@/lib/motion";
 import type { Game } from "@/lib/games";
@@ -58,7 +59,7 @@ export function Hero({ covers }: { covers: Pick<Game, "id" | "cover">[] }) {
         <div>
           <SeasonGreeting />
           <p className="eyebrow mb-5 inline-flex items-center gap-2 rounded-full border border-amber/25 bg-bg-0/40 px-3 py-1.5 backdrop-blur">
-            <span className="size-1.5 rounded-full bg-ok" /> Party-game console · Windows · Free
+            <span className="size-1.5 rounded-full bg-ok" /> Party-game console · Windows, Mac &amp; Linux · Free
           </p>
           <h1
             className="text-[clamp(2.6rem,7vw,5.6rem)] leading-[0.95] font-extrabold tracking-[-0.035em]"
@@ -70,15 +71,13 @@ export function Hero({ covers }: { covers: Pick<Game, "id" | "cover">[] }) {
             No app, no account, no cloud server. {gameCount} games for up to 8 players, built in.
           </p>
           <div className="mt-9 flex flex-wrap items-center gap-3">
-            <a
-              href="/api/download"
-              data-track="download_click"
-              data-track-label="hero"
+            <DownloadLink
+              label="hero"
               className="group inline-flex h-14 items-center gap-3 rounded-full bg-ember px-7 text-base font-bold text-[#1a120d] shadow-[0_10px_40px_-10px_var(--ember)] transition-[transform,background,box-shadow] hover:-translate-y-0.5 hover:bg-amber hover:shadow-[0_16px_50px_-10px_var(--amber)] active:translate-y-0 active:scale-[0.98]"
             >
               <Download className="size-5" aria-hidden />
-              Download for Windows
-            </a>
+              Download for <DownloadOs />
+            </DownloadLink>
             <Link
               href="/games"
               data-track="cta_click"

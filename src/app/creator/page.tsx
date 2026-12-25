@@ -14,7 +14,7 @@ import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: `${creator.name}, the developer behind HotTake`,
-  description: `Meet ${creator.name}, who built HotTake: a Rust + WebRTC party-game console that turns any Windows laptop and a room full of phones into game night.`,
+  description: `Meet ${creator.name}, who built HotTake: a Rust + WebRTC party-game console that turns any laptop and a room full of phones into game night.`,
   alternates: { canonical: "/creator" },
   ...share({ path: "/creator", type: "profile", title: `${creator.name} · HotTake`, description: `Meet ${creator.name}, who built HotTake: a party-game console made from a laptop and the phones in your room.` }),
 };
@@ -109,7 +109,7 @@ export default function CreatorPage() {
       <section className="container-site py-16">
         <div className="rounded-[2rem] border border-border bg-bg-1 p-8 sm:p-12">
           <h2 className="text-3xl font-bold">Follow what&apos;s next</h2>
-          <p className="mt-2 max-w-xl text-muted-foreground">New games, new features, and the Mac version if it happens. One email per release, nothing else.</p>
+          <p className="mt-2 max-w-xl text-muted-foreground">New games and new features. One email per release, nothing else.</p>
           <SubscribeForm source="creator" className="mt-6" />
         </div>
       </section>

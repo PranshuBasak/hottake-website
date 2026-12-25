@@ -284,6 +284,8 @@ npm run release -- 0.4.0 "What's new" --no-upload
 3. Copies the installer, `.sig` and `hottake.exe` to `release/` (outside `target/`, which gets cleaned).
 4. Without `--no-upload`, runs the site's upload script: Supabase Storage, a `releases` table row, and the new `latest.json`. It refuses a version that isn't newer than the feed's unless you pass `--force`.
 
+Mac and Linux files are added to the same version afterwards by [upload-platforms.mjs](https://github.com/PranshuBasak/hottake-website/blob/main/scripts/upload-platforms.mjs), which puts more entries under `platforms`: `darwin-aarch64`, `darwin-x86_64` and `linux-x86_64-deb`. The same key signs them all.
+
 <Task id="feed-format" title="Find the signature">
 Build a release without uploading (needs the signing key; otherwise just read the script) and open the `.sig` file next to the installer. Which field of `latest.json` does it fill?
 </Task>

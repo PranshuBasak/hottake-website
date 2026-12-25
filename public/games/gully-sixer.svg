@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d4f8f"/><stop offset=".5" stop-color="#c47aa0"/><stop offset="1" stop-color="#ffd18f"/></linearGradient>
+    <linearGradient id="lane" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9a93ad"/><stop offset="1" stop-color="#514c66"/></linearGradient>
+    <radialGradient id="sun"><stop offset="0" stop-color="#fff6d2"/><stop offset=".3" stop-color="#ffe19a" stop-opacity=".8"/><stop offset="1" stop-color="#ffb870" stop-opacity="0"/></radialGradient>
+    <linearGradient id="trail" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#e9ff70" stop-opacity="0"/><stop offset="1" stop-color="#e9ff70" stop-opacity=".85"/></linearGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#sky)"/>
+  <circle cx="830" cy="330" r="330" fill="url(#sun)"/>
+  <!-- far roofs -->
+  <path d="M560 470V360h70v-40h60v60h70v-50h90v40h60v-30h80v50h50v80z" fill="#7a5a8e" opacity=".75"/>
+  <rect x="640" y="400" width="320" height="120" fill="#e2d2b8"/><rect x="765" y="430" width="70" height="90" fill="#3d6b5a"/>
+  <!-- lane -->
+  <path d="M640 515h320l640 385H0z" fill="url(#lane)"/>
+  <path d="M556 565h488M430 640h740M250 750h1100" stroke="#322c48" stroke-opacity=".3" stroke-width="5"/>
+  <path d="M500 600h600" stroke="#fff" stroke-width="7" stroke-dasharray="34 20" opacity=".85"/>
+  <!-- left houses -->
+  <path d="M0 0h250l0 700L0 900z" fill="#cf8380"/><path d="M250 90h170v512L250 700z" fill="#5fa79b"/><path d="M420 190h120v352L420 602z" fill="#d3ab4c"/><path d="M540 260h100v255l-100 27z" fill="#a08bc9"/>
+  <!-- right houses -->
+  <path d="M1600 0h-260v700l260 200z" fill="#d99a70"/><path d="M1340 70h-170v532l170 98z" fill="#7a9ecb"/><path d="M1170 180h-110v362l110 60z" fill="#bd7355"/><path d="M1060 260H960v255l100 27z" fill="#90b771"/>
+  <!-- windows -->
+  <g fill="#2c2f4a"><path d="M290 190h90v112l-90 8zM450 270h62v80l-62 6zM1390 150h120v150l-120-10zM1210 200h84v112l-84-8zM1090 270h50v78l-50-5z"/></g>
+  <g fill="#ffce8c" opacity=".45"><path d="M298 198h74v42l-74 3zM1400 160h100v50l-100-4zM1218 208h68v40l-68-3z"/></g>
+  <!-- uncle's window, with uncle -->
+  <path d="M30 210h180v210L30 440z" fill="#24467a"/><path d="M44 224h152v184L44 424z" fill="#bfe3f2"/>
+  <path d="M44 224h34v196l-34 4zM162 224h34v184l-34 4z" fill="#d84b6a"/>
+  <circle cx="120" cy="325" r="44" fill="#b07850"/><path d="M80 312a42 42 0 0 1 80 0z" fill="#f2f2f2"/>
+  <g fill="none" stroke="#222" stroke-width="5"><circle cx="104" cy="322" r="12"/><circle cx="136" cy="322" r="12"/></g><path d="M92 344q28-16 56 0-28 18-56 0z" fill="#3a2a22"/>
+  <!-- washing line -->
+  <path d="M250 150Q800 300 1340 130" fill="none" stroke="#33262e" stroke-width="5"/>
+  <g stroke="#00000033" stroke-width="3"><path d="M430 196l70 13-8 100-62-9z" fill="#ff7a59"/><path d="M1010 212l74-14 4 84-64 13z" fill="#3d9be9"/><path d="M1140 186l66-16 6 100-62 12z" fill="#f7d046"/></g>
+  <!-- bowler, arm over -->
+  <g transform="translate(905 640)">
+    <ellipse cx="0" cy="4" rx="46" ry="10" fill="#1a1028" opacity=".35"/>
+    <path d="M-12-70l-22 70M12-70l24 66" stroke="#8d5a3b" stroke-width="16" stroke-linecap="round"/>
+    <rect x="-26" y="-92" width="52" height="34" rx="8" fill="#4a3b2a"/><rect x="-31" y="-152" width="62" height="70" rx="14" fill="#3ec1ff" stroke="#1d6d94" stroke-width="5"/>
+    <path d="M26-142l30-58M-26-140l-34 32" stroke="#8d5a3b" stroke-width="14" stroke-linecap="round"/><circle cx="0" cy="-176" r="23" fill="#8d5a3b"/><path d="M-23-180a23 23 0 0 1 46 0z" fill="#2b1a12"/>
+  </g>
+  <!-- the ball, over the roof -->
+  <path d="M705 560Q860 260 1120 118l22 22Q910 330 745 580z" fill="url(#trail)"/>
+  <circle cx="1146" cy="112" r="62" fill="#fffbc8" opacity=".35"/><circle cx="1146" cy="112" r="42" fill="#d9f23a" stroke="#1f2a08" stroke-width="8"/><path d="M1120 100a30 30 0 0 1 54 6" fill="none" stroke="#e23b2e" stroke-width="13"/><circle cx="1130" cy="96" r="9" fill="#fff" opacity=".8"/>
+  <!-- the batter, from behind, follow-through -->
+  <g transform="translate(560 880)">
+    <ellipse cx="0" cy="0" rx="130" ry="24" fill="#1a1028" opacity=".4"/>
+    <path d="M-32-210l-50 206M34-210l58 200" stroke="#c98b5e" stroke-width="46" stroke-linecap="round"/>
+    <rect x="-76" y="-280" width="152" height="104" rx="22" fill="#2c3e66"/>
+    <path d="M70-440l96-70M-62-430l190-96" stroke="#b47a4e" stroke-width="38" stroke-linecap="round"/>
+    <rect x="-94" y="-478" width="188" height="222" rx="40" fill="#ff5d73" stroke="#9c2f42" stroke-width="12"/>
+    <text x="0" y="-330" text-anchor="middle" font-family="Trebuchet MS, Segoe UI, sans-serif" font-weight="900" font-size="120" fill="#fff" stroke="#00000055" stroke-width="6" paint-order="stroke">6</text>
+    <circle cx="6" cy="-540" r="64" fill="#c98b5e"/><circle cx="6" cy="-546" r="65" fill="#1d1410"/>
+    <g transform="translate(160 -520) rotate(38)"><rect x="-9" y="-92" width="18" height="100" rx="8" fill="#e0433a"/><path d="M-25-92h50l6-226q-31-20-62 0z" fill="#f1d9a2" stroke="#8a6a3a" stroke-width="8"/></g>
+    <circle cx="164" cy="-520" r="24" fill="#c98b5e"/>
+  </g>
+  <!-- bricks and a tin -->
+  <g stroke="#6e2e1f" stroke-width="5"><path d="M760 836h84v44h-84zM848 836h84v44h-84zM804 790h84v44h-84zM760 744h84v44h-84zM848 744h84v44h-84z" fill="#c8664a"/></g><rect x="826" y="692" width="42" height="50" fill="#c9d1d8"/><rect x="826" y="708" width="42" height="17" fill="#d8402f"/>
+</svg>

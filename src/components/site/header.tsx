@@ -8,6 +8,7 @@ import { Download, Menu, X } from "lucide-react";
 import { gsap, registerGsap, ScrollTrigger, useGSAP } from "@/lib/motion";
 import { nav } from "@/lib/site";
 import { cn } from "@/lib/utils";
+import { DownloadLink } from "./download-link";
 import { Logo } from "./logo";
 
 registerGsap();
@@ -72,14 +73,12 @@ export function Header() {
           </ul>
         </nav>
         <div className="flex items-center gap-2">
-          <a
-            href="/api/download"
-            data-track="download_click"
-            data-track-label="header"
+          <DownloadLink
+            label="header"
             className="hidden h-10 items-center gap-2 rounded-full bg-ember px-4 text-sm font-semibold text-[#1a120d] transition-[transform,background] hover:bg-amber active:scale-[0.97] sm:inline-flex"
           >
             <Download className="size-4" aria-hidden /> Get HotTake
-          </a>
+          </DownloadLink>
           <button
             type="button"
             aria-label={open ? "Close menu" : "Open menu"}
