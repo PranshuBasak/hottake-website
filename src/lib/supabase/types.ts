@@ -42,6 +42,7 @@ export type Database = {
       admin_signups: { Args: { p_from: string; p_to: string; p_search: string | null; p_page: number }; Returns: Json };
       admin_games: { Args: AdminRange; Returns: Json };
       admin_comments: { Args: AdminRange & { p_game: string | null; p_search: string | null; p_page: number }; Returns: Json };
+      admin_app: { Args: AdminRange; Returns: Json };
       admin_filter_options: { Args: Record<string, never>; Returns: Json };
       track_hit: { Args: { p_visitor: Record<string, unknown>; p_session: Record<string, unknown>; p_event: Record<string, unknown> }; Returns: undefined };
       subscribe: { Args: { p_email: string; p_source: string; p_ip: string | null }; Returns: string };
@@ -49,6 +50,10 @@ export type Database = {
       record_health_check: {
         Args: { p_status: string };
         Returns: { check_count: number; previous_checked_at: string | null; checked_at: string }[];
+      };
+      log_app_usage: {
+        Args: { p_install: string; p_version: string; p_os: string; p_country: string | null; p_events: Json };
+        Returns: undefined;
       };
       log_download: {
         Args: { p_release_id: number | null; p_visitor_id: string | null; p_ip: string | null; p_country: string | null; p_referrer: string | null };

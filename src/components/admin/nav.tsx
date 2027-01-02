@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Download, Gamepad2, Globe2, Mail, MessageSquare } from "lucide-react";
+import { BarChart3, Download, Gamepad2, Globe2, Laptop, Mail, MessageSquare } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
   { href: "/admin", label: "Overview", icon: BarChart3 },
   { href: "/admin/audience", label: "Audience", icon: Globe2 },
   { href: "/admin/downloads", label: "Downloads", icon: Download },
+  { href: "/admin/app", label: "App", icon: Laptop },
   { href: "/admin/signups", label: "Sign-ups", icon: Mail },
   { href: "/admin/games", label: "Games", icon: Gamepad2 },
   { href: "/admin/comments", label: "Comments", icon: MessageSquare },

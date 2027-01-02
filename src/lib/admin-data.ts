@@ -1,6 +1,7 @@
 import "server-only";
 import { getGames } from "./games";
 import { rangeArgs, type Filters } from "./admin-filters";
+import { playRows, type PlayRow, type PlayStat } from "./app-usage";
 import { getAdmin } from "./supabase/admin";
 
 export type Kpis = { page_views: number; visitors: number; downloads: number; signups: number; votes: number; comments: number };
@@ -32,6 +33,18 @@ export type Comments = {
   total: number;
   rows: { id: number; game_id: string; name: string; body: string; country: string | null; created_at: string; edited_at: string | null }[];
 };
+type AppUsageTotals = {
+  laptops: number;
+  opens: number;
+  plays: number;
+  seconds: number;
+  daily: { day: string; laptops: number; plays: number }[];
+  party_sizes: { label: number; value: number }[];
+  versions: Slice[];
+  os: Slice[];
+  countries: Slice[];
+};
+export type AppStats = AppUsageTotals & { games: PlayRow[] };
 export type FilterOptions = { countries: string[]; devices: string[]; paths: string[] };
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -47,7 +60,7 @@ async function call<T>(fn: string, args: Record<string, unknown>): Promise<Resul
   const { data, error } = await rpc(fn, args);
   if (error) {
     const missing = /could not find|does not exist|schema cache/i.test(error.message);
-    return { ok: false, error: missing ? "The admin database functions are missing. Run supabase/setup-2.sql in Supabase." : error.message };
+    return { ok: false, error: missing ? "The admin database functions are missing. Run supabase/setup-2.sql and supabase/setup-3.sql in Supabase." : error.message };
   }
   return { ok: true, data: data as T };
 }
@@ -74,4 +87,11 @@ export async function loadGames(f: Filters): Promise<Result<GameRow[]>> {
     return { game_id: g.id, name: g.name, up: s.up, down: s.down, comments: s.comments, liked: total ? Math.round((s.up / total) * 100) : null };
   });
   return { ok: true, data: rows };
+}
+
+/** What the desktop app reported, from hosts who agreed to share it. */
+export async function loadApp(f: Filters): Promise<Result<AppStats>> {
+  const r = await call<AppUsageTotals & { games: PlayStat[] }>("admin_app", rangeArgs(f));
+  if (!r.ok) return r;
+  return { ok: true, data: { ...r.data, games: playRows(r.data.games, new Map(getGames().map((g) => [g.id, g.name]))) } };
 }

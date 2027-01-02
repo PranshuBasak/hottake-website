@@ -16,7 +16,7 @@ You need the source to follow this page; see [/docs/contributing#getting-the-sou
 6. If there is a library, spawns the dev-folder poller (every 1 s); each change becomes a `libraryChanged` message to the shell.
 7. Spawns the reconnect sweeper (every 1 s), which drops players whose hold has expired.
 
-`Config` carries `http_port`, `games_port` (0 picks a free port, used by tests), `lan`, the optional `on_fullscreen` and `on_pick_folder` hooks, and `config_dir`. The config folder is `HOTTAKE_CONFIG_DIR` if set, otherwise `%APPDATA%\HotTake`; it holds `online.json`, `library.json` and imported games.
+`Config` carries `http_port`, `games_port` (0 picks a free port, used by tests), `lan`, the optional `on_fullscreen` and `on_pick_folder` hooks, and `config_dir`. The config folder is `HOTTAKE_CONFIG_DIR` if set, otherwise `%APPDATA%\HotTake`; it holds `online.json`, `library.json`, `usage.json` and imported games. `usage_url` is where anonymous usage reports go; without it (development builds, tests) nothing is recorded and the host is never asked.
 
 ## Modules
 
@@ -33,6 +33,7 @@ You need the source to follow this page; see [/docs/contributing#getting-the-sou
 | `net.rs` | LAN addresses for the QR code |
 | `library.rs`, `manifest.rs` | Imported zips, dev folders, manifest validation |
 | `online.rs` | Cloudflare Tunnel and STUN/TURN |
+| `usage.rs` | Anonymous usage reports, only after the host agrees |
 | `bin/hottake-server.rs` | The headless dev server |
 
 ### http.rs
@@ -85,7 +86,7 @@ No message for 15 s closes the session (phones ping every 500 ms). Over 200 inva
 
 ### shell.rs
 
-`handle_shell` accepts the shell's JSON messages: `setLayout`, `send`, `phase`, `select`, `setVibrate`, `addLocal`, `removeLocal`, `kick`, `rename`, `setColor`, `moveSeat` (the last three only in the lobby), `fullscreen`, `pickFolder` and `setOnline`. When the shell disconnects, the host sets the phase back to `lobby` so phones leave a gamepad that drives nothing.
+`handle_shell` accepts the shell's JSON messages: `setLayout`, `send`, `phase`, `select`, `setVibrate`, `addLocal`, `removeLocal`, `kick`, `rename`, `setColor`, `moveSeat` (the last three only in the lobby), `fullscreen`, `pickFolder`, `checkUpdate`, `setUsage` and `setOnline`. When the shell disconnects, the host sets the phase back to `lobby` so phones leave a gamepad that drives nothing.
 
 ### net.rs, library.rs, manifest.rs, online.rs
 

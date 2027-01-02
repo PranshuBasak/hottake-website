@@ -243,7 +243,7 @@
    {
     "id": "shellrs",
     "title": "shell.rs",
-    "text": "handle shell accepts the shell's JSON messages: setLayout, send, phase, select, setVibrate, addLocal, removeLocal, kick, rename, setColor, moveSeat (the last three only in the lobby), fullscreen, pickFolder and setOnline. When the shell disconnects, the host sets the phase back to lobby so phones leave a gamepad that drives nothing."
+    "text": "handle shell accepts the shell's JSON messages: setLayout, send, phase, select, setVibrate, addLocal, removeLocal, kick, rename, setColor, moveSeat (the last three only in the lobby), fullscreen, pickFolder, checkUpdate, setUsage and setOnline. When the shell disconnects, the host sets the phase back to lobby so phones leave a gamepad that drives nothing."
    },
    {
     "id": "netrs-libraryrs-manifestrs-onliners",

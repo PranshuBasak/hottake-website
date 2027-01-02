@@ -50,13 +50,16 @@ admin area stays locked for everyone.
 
 3. Run `supabase/setup-2.sql` once (the `20261117000000_votes_comments_admin` migration). It adds game votes,
    comments, the admin login lockout and the read-only reporting functions the admin dashboard uses.
-4. Create the admin login: `npm run admin:hash` asks for a password (12+ characters) and prints
+4. Run `supabase/setup-3.sql` once (the `20270102000000_app_usage` migration). It adds the usage reports the
+   desktop app sends to `/api/app-usage` and the numbers on `/admin/app`. Run it before releasing an app that
+   sends them; until then the endpoint answers 503 and the app keeps its reports for later.
+5. Create the admin login: `npm run admin:hash` asks for a password (12+ characters) and prints
    `ADMIN_PASSWORD_HASH` and `ADMIN_SESSION_SECRET`. Put them, plus `ADMIN_USERNAME`, in `.env.local` and in
    the Vercel project, then redeploy. Changing `ADMIN_SESSION_SECRET` signs everyone out.
 
 ## Admin dashboard
 
-`/admin` (not linked anywhere, not indexed) shows page views, visitors, audience, downloads, sign-ups, votes and
+`/admin` (not linked anywhere, not indexed) shows page views, visitors, audience, downloads, app usage, sign-ups, votes and
 comments, with date range, country, device, page, game and search filters kept in the URL. It is read-only:
 nothing can be edited or deleted from it. Five wrong passwords from one IP lock sign-in for 15 minutes; a
 session lasts 12 hours.

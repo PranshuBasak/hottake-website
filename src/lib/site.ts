@@ -29,7 +29,7 @@ export const site = {
     email: "hello@pranshubasak.site",
   },
   legal: {
-    updated: "6 December 2026",
+    updated: "2 January 2027",
     jurisdiction: "India",
   },
   keywords: [

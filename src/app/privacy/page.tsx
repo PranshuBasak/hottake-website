@@ -6,9 +6,9 @@ import { site } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Privacy policy",
-  description: `What the ${site.name} website collects, why, how long it is kept, and how to control it.`,
+  description: `What the ${site.name} website and app collect, why, how long it is kept, and how to control it.`,
   alternates: { canonical: "/privacy" },
-  ...share({ path: "/privacy", title: `Privacy policy · ${site.name}`, description: "What the HotTake website collects, why, how long it is kept, and how to control it." }),
+  ...share({ path: "/privacy", title: `Privacy policy · ${site.name}`, description: "What the HotTake website and app collect, why, how long it is kept, and how to control it." }),
 };
 
 const sections = [
@@ -16,13 +16,14 @@ const sections = [
   { id: "summary", label: "The short version" },
   { id: "without-consent", label: "Without consent" },
   { id: "with-consent", label: "With consent" },
+  { id: "app", label: "The desktop app" },
   { id: "email", label: "Email sign-up" },
   { id: "votes-comments", label: "Votes and comments" },
   { id: "legal-bases", label: "Legal bases" },
   { id: "sharing", label: "Who processes data" },
   { id: "retention", label: "How long we keep it" },
   { id: "your-rights", label: "Your rights" },
-  { id: "children-app", label: "Children and the app" },
+  { id: "children-app", label: "Children" },
   { id: "changes-contact", label: "Changes and contact" },
 ];
 
@@ -31,7 +32,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       title="Privacy policy"
-      intro={`How the ${site.name} website handles your data, in plain English. No ads, no third-party trackers, and nothing is sold.`}
+      intro={`How the ${site.name} website and desktop app handle your data, in plain English. No ads, no third-party trackers, and nothing is sold.`}
       sections={sections}
     >
       <section id="who-we-are">
@@ -60,6 +61,10 @@ export default function PrivacyPage() {
           <li>
             If you choose &quot;Accept all&quot;, we record details about your visit (listed below) to understand who
             uses the site and how.
+          </li>
+          <li>
+            The desktop app asks the host whether to share anonymous usage. It sends none unless the host says yes,
+            and never anyone&apos;s name.
           </li>
           <li>If you join the mailing list, we keep your email address to send {site.name} release news only.</li>
           <li>Raw IP addresses and full browser strings are deleted after 90 days.</li>
@@ -130,6 +135,47 @@ export default function PrivacyPage() {
         </p>
       </section>
 
+      <section id="app">
+        <h2>The desktop app</h2>
+        <p>
+          The {site.name} app runs on your own laptop and has no accounts. Gameplay happens on your local network;
+          players&apos; phones send only what is needed to run a game session on the host laptop. The website analytics
+          described above don&apos;t apply to it.
+        </p>
+        <h3>Anonymous usage, if the host agrees</h3>
+        <p>
+          From version 0.5.0 the app asks once whether to share anonymous usage. If the host chooses
+          &quot;Yes, share&quot;, it makes a random ID for that laptop and sends us:
+        </p>
+        <ul>
+          <li>when the app is opened;</li>
+          <li>each built-in game played, for how long, and with how many players;</li>
+          <li>the app version and whether the laptop runs Windows, macOS or Linux.</li>
+        </ul>
+        <p>
+          Our web host, Vercel, adds the country, worked out from your IP address. We don&apos;t store the IP address with these
+          reports. We never collect players&apos; names, anything typed or sent from phones, or the names of games you
+          import.
+        </p>
+        <p>
+          While the laptop is offline, reports wait on it and are sent later. You can turn this off at any time in
+          Options › About. The laptop then deletes its random ID and any unsent reports. Reports already sent stay with
+          us for up to 13 months, but nothing on your laptop links to them any more. To have them deleted instead, email
+          us the ID <strong>before</strong> you turn it off: it is the <code>install</code> value in{" "}
+          <code>usage.json</code>, in the app&apos;s data folder (<code>%APPDATA%\HotTake</code> on Windows).
+        </p>
+        <h3>Updates and online play</h3>
+        <p>
+          When it starts, the app downloads a small file from our storage provider, Supabase, to see whether a newer
+          version is out. Like any download, that shows Supabase your IP address. The optional online-play feature uses a
+          Cloudflare Tunnel, on a hostname the host sets up themselves, to relay phone controller traffic to the host
+          laptop. That tunnel runs on the host&apos;s own Cloudflare account; we never see or store that traffic.
+        </p>
+        <p>
+          The app itself is covered by our <Link href="/terms">terms of use</Link>.
+        </p>
+      </section>
+
       <section id="email">
         <h2>Email sign-up</h2>
         <p>
@@ -170,7 +216,7 @@ export default function PrivacyPage() {
         </p>
         <ul>
           <li>
-            <strong>Consent</strong> for analytics cookies and the data collected with them, and for the mailing list.
+            <strong>Consent</strong> for analytics cookies and the data collected with them, for anonymous usage from the app, and for the mailing list.
             You can withdraw consent at any time; this doesn&apos;t affect processing that already happened.
           </li>
           <li>
@@ -190,7 +236,7 @@ export default function PrivacyPage() {
             its logs and, if you accept analytics, provides the page-view statistics described above.
           </li>
           <li>
-            <strong>Supabase</strong> provides our database and file storage. It stores analytics, mailing-list
+            <strong>Supabase</strong> provides our database and file storage. It stores analytics, app usage reports, mailing-list
             subscribers, download records, votes and comments, and serves the installer file.
           </li>
         </ul>
@@ -205,7 +251,7 @@ export default function PrivacyPage() {
         <ul>
           <li>Raw IP addresses and full user-agent strings, including sign-up and comment IPs: deleted after 90 days.</li>
           <li>Votes and comments: kept while the site runs, unless you ask us to remove them.</li>
-          <li>Events, sessions and visitor records: deleted after 13 months.</li>
+          <li>Events, sessions, visitor records and app usage reports: deleted after 13 months.</li>
           <li>
             Mailing-list subscribers: kept until you unsubscribe. After that we keep the record marked as unsubscribed
             so we never email you again. Ask us and we&apos;ll delete it completely.
@@ -222,7 +268,7 @@ export default function PrivacyPage() {
           <li>correct data that is wrong;</li>
           <li>delete your data;</li>
           <li>
-            withdraw your consent (use the <Link href="/cookies">cookie settings</Link> or unsubscribe link);
+            withdraw your consent (use the <Link href="/cookies">cookie settings</Link>, the unsubscribe link, or Options › About in the app);
           </li>
           <li>stop processing based on legitimate interest (object).</li>
         </ul>
@@ -234,18 +280,13 @@ export default function PrivacyPage() {
       </section>
 
       <section id="children-app">
-        <h2>Children and the desktop app</h2>
+        <h2>Children</h2>
         <p>
           This website isn&apos;t directed at children under 13 (under 16 in the EEA), and we don&apos;t knowingly
           collect their data. If you think a child has given us data, email us and we&apos;ll delete it.
         </p>
         <p>
-          The {site.name} desktop app runs on your own laptop. It has no accounts and no telemetry, and the website
-          analytics described here don&apos;t apply to it. Gameplay happens on your local network; players&apos;
-          phones send only what is needed to run a game session on the host laptop. The app&apos;s online-play option
-          uses a Cloudflare Tunnel, on a hostname the host sets up themselves, to relay phone controller traffic to the host laptop.
-          That tunnel runs on the host&apos;s own Cloudflare account; this website never sees or stores that traffic. The app
-          itself is covered by our <Link href="/terms">terms of use</Link>.
+          Children may play {site.name} on someone else&apos;s laptop. The app never sends us who is playing, only how many.
         </p>
       </section>
 

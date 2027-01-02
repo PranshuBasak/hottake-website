@@ -93,7 +93,7 @@ export default function TermsPage() {
           The app runs locally on your laptop, and players usually connect over your local network. The optional online
           play mode uses a Cloudflare Tunnel, on a hostname the host sets up themselves, to relay phone controller traffic to the host
           laptop. The tunnel runs on the host&apos;s own Cloudflare account and under Cloudflare&apos;s terms; the app feature that uses it is covered by these terms. It is offered as is and may be
-          unavailable at times. The website analytics described in our privacy policy don&apos;t apply to the app.
+          unavailable at times. The app shares anonymous usage only if you agree; see the <Link href="/privacy#app">privacy policy</Link>.
         </p>
       </section>
 
